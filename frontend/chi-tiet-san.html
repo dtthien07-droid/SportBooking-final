@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="utf-8">
+    <meta content="width=device-width, initial-scale=1.0" name="viewport">
+    <meta content="web_standard" name="shell-type">
+    <title id="pageTitle">Chi tiết sân - SportBooking</title>
+
+
+
+
+
+    <style>
+        [hidden] { display: none !important; }
+        @layer base {
+            html, body { margin: 0; padding: 0; }
+            body { overscroll-behavior: none; }
+            main > :first-child { margin-top: 0 !important; }
+            main > :last-child { margin-bottom: 0 !important; }
+        }
+        ::-webkit-scrollbar { display: none; }
+    </style>
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    colors: {
+                        "primary": "#006b2c",
+                        "primary-container": "#00873a",
+                        "on-primary-container": "#f7fff2",
+                        "secondary": "#9d4300",
+                        "secondary-container": "#fd761a",
+                        "secondary-fixed": "#ffdbca",
+                        "on-secondary-fixed-variant": "#783200",
+                        "tertiary": "#0051d5",
+                        "tertiary-fixed": "#dbe1ff",
+                        "surface": "#f9f9ff",
+                        "on-surface": "#141b2b",
+                        "on-surface-variant": "#3e4a3d",
+                        "surface-container": "#e9edff",
+                        "surface-container-low": "#f1f3ff",
+                        "surface-container-high": "#e1e8fd",
+                        "surface-container-highest": "#dce2f7",
+                        "surface-container-lowest": "#ffffff",
+                        "outline": "#6e7b6c",
+                        "outline-variant": "#bdcaba",
+                        "error": "#ba1a1a"
+                    },
+                    spacing: {
+                        "space-xs": "0.25rem", "space-sm": "0.5rem", "space-md": "1rem", "space-lg": "1.5rem", "space-xl": "2rem", "margin": "1.25rem"
+                    }
+                }
+            }
+        };
+    </script>
+<link rel="stylesheet" href="/shared/header.css">    <script src="/shared/icons.js"></script>
+</head>
+
+<body class="bg-surface font-['Be_Vietnam_Pro'] text-on-surface antialiased">
+
+    <!-- HEADER HỆ THỐNG -->
+    <div data-shared-header></div>
+
+    <section id="initialLoading" class="max-w-[1440px] w-full mx-auto px-margin pt-24 pb-space-xl" role="status">
+        <div class="animate-pulse space-y-4">
+            <div class="h-8 w-1/3 rounded-xl bg-surface-container-high"></div>
+            <div class="h-64 rounded-2xl bg-surface-container-high"></div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div class="h-40 rounded-2xl bg-surface-container-high"></div>
+                <div class="h-40 rounded-2xl bg-surface-container-high"></div>
+            </div>
+        </div>
+        <p class="sr-only">Đang tải thông tin sân...</p>
+    </section>
+    <section id="facilityErrorState" class="max-w-[1440px] w-full mx-auto px-margin pt-24 pb-space-xl" role="alert" hidden>
+        <div class="rounded-2xl bg-white p-8 text-center shadow-sm">
+            <p id="facilityErrorMessage" class="text-on-surface-variant"></p>
+            <button id="retryFacilityLoad" type="button" class="mt-4 rounded-xl bg-primary px-4 py-2 font-bold text-white cursor-pointer">Thử lại</button>
+            <a id="facilityErrorBack" class="ml-3 text-primary font-bold underline" href="/tim-san.html">Quay lại tìm sân</a>
+        </div>
+    </section>
+
+    <main id="detailContent" class="w-full pt-20 min-h-screen bg-surface" hidden>
+        <div class="flex flex-col w-full">
+            <div class="max-w-[1440px] w-full mx-auto px-margin py-space-lg">
+
+                <!-- NÚT QUAY LẠI TRANG TRƯỚC -->
+                <div class="flex items-center justify-between mb-space-md">
+                    <a id="backToSearch" href="/tim-san.html" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-surface-container-lowest hover:bg-surface-container text-on-surface text-sm font-semibold border border-gray-200 shadow-sm transition-all cursor-pointer group hover:border-primary/50">
+                        <svg class="text-[20px] text-primary group-hover:-translate-x-1 transition-transform" data-sb-icon="arrow_back"></svg>
+                        <span>Quay lại danh sách sân</span>
+                    </a>
+
+                </div>
+
+                <!-- 1. KHU ẢNH & THÔNG TIN ĐẦU TRANG -->
+                <section class="flex flex-col gap-space-md mb-space-xl">
+                    <div class="grid grid-cols-12 gap-space-md h-[340px] md:h-[460px] rounded-2xl overflow-hidden shadow-sm bg-surface-container-low">
+                        <div class="col-span-12 md:col-span-8 relative h-full overflow-hidden group">
+                            <img id="mainGalleryImg" alt="Ảnh sân chính" class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" src="">
+                            <div id="mainImageFallback" class="absolute inset-0 hidden items-center justify-center bg-gradient-to-br from-green-100 via-surface-container-low to-orange-100" aria-label="Ảnh mặc định theo môn">
+                                <svg id="mainImageFallbackIcon" class="text-7xl text-primary" data-sb-icon="stadium"></svg>
+                            </div>
+                        </div>
+
+                        <div id="galleryUnavailable" class="hidden md:flex col-span-4 h-full items-center justify-center rounded-xl bg-surface-container text-sm text-on-surface-variant">
+                            Chưa có thêm ảnh
+                        </div>
+                    </div>
+
+                    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-space-md pt-space-xs">
+                        <div class="flex flex-col gap-space-xs">
+                            <div class="flex flex-wrap items-center gap-space-sm">
+                                <span id="sportBadge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-green-100 text-primary text-xs font-bold">
+                                    <svg class="text-[16px]" id="sportIcon" data-sb-icon="sports_soccer"></svg>
+                                    <span id="sportText">Bóng đá</span>
+                                </span>
+                                <span id="ratingBadge" class="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-secondary-fixed text-on-secondary-fixed-variant text-xs font-bold" hidden>
+                                    <svg class="text-[16px] text-secondary" style="font-variation-settings: 'FILL' 1;" data-sb-icon="star"></svg>
+                                    <span id="ratingSummary"></span>
+                                </span>
+                                <span id="sportNameHeader" class="text-xs text-on-surface-variant"></span>
+                            </div>
+                            <h1 id="facilityTitle" class="text-2xl md:text-3xl font-bold text-gray-900 tracking-tight"></h1>
+                            <p id="facilityDescription" class="max-w-3xl text-sm text-on-surface-variant" hidden></p>
+                        </div>
+
+                        <div class="flex items-center gap-space-md">
+                            <button type="button" disabled aria-disabled="true" class="inline-flex items-center gap-1 px-4 py-2.5 rounded-xl bg-surface-container-lowest shadow-sm text-on-surface-variant text-xs font-semibold border opacity-50 cursor-not-allowed">
+                                <svg class="text-[18px]" data-sb-icon="share"></svg>
+                                <span>Chia sẻ</span>
+                            </button>
+                            <button type="button" disabled aria-disabled="true" class="inline-flex items-center gap-1 px-4 py-2.5 rounded-xl bg-surface-container-lowest shadow-sm text-on-surface-variant text-xs font-semibold border opacity-50 cursor-not-allowed">
+                                <svg class="text-[18px]" data-sb-icon="favorite_border"></svg>
+                                <span>Lưu lại</span>
+                            </button>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 2-COLUMN MAIN CONTENT WORKSPACE -->
+                <div class="grid grid-cols-12 gap-space-xl items-start">
+                    
+                    <!-- ================= CỘT TRÁI: CHI TIẾT CƠ SỞ (7 COLS) ================= -->
+                    <div class="col-span-12 lg:col-span-7 flex flex-col gap-space-xl">
+                        
+                        <!-- 2. THÔNG TIN CƠ BẢN -->
+                        <section id="amenitiesSection" class="bg-surface-container-lowest rounded-2xl p-space-lg shadow-sm flex flex-col gap-space-md border border-gray-100">
+                            <h2 class="text-base font-bold text-on-surface flex items-center gap-space-xs border-b pb-2">
+                                <svg class="text-primary text-[22px]" data-sb-icon="info"></svg>
+                                <span>Thông tin cơ bản</span>
+                            </h2>
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-space-md">
+                                <div class="flex items-start gap-space-sm col-span-full">
+                                    <svg class="text-primary text-[22px] mt-0.5" data-sb-icon="location_on"></svg>
+                                    <div class="flex flex-col">
+                                        <span class="text-xs uppercase tracking-wider text-gray-500 font-semibold">Địa chỉ chi tiết</span>
+                                        <span id="facilityAddress" class="text-sm text-on-surface font-medium"></span>
+                                    </div>
+                                </div>
+
+                                <div class="flex items-start gap-space-sm">
+                                    <svg class="text-primary text-[22px] mt-0.5" data-sb-icon="schedule"></svg>
+                                    <div class="flex flex-col">
+                                        <span class="text-xs uppercase tracking-wider text-gray-500 font-semibold">Giờ mở cửa</span>
+                                        <span id="facilityHours" class="text-sm text-on-surface font-medium"></span>
+                                    </div>
+                                </div>
+
+                                <div class="flex items-start gap-space-sm">
+                                    <svg class="text-primary text-[22px] mt-0.5" data-sb-icon="call"></svg>
+                                    <div class="flex flex-col flex-1">
+                                        <span class="text-xs uppercase tracking-wider text-gray-500 font-semibold">Hotline liên hệ</span>
+                                        <div class="flex items-center gap-space-sm mt-0.5">
+                                            <span id="facilityHotline" class="text-base font-bold text-primary tracking-tight"></span>
+                                            <a id="btnCallHotline" class="inline-flex items-center gap-1 px-space-sm py-1 bg-primary text-white rounded-lg text-xs font-semibold hover:bg-primary-container transition-all shadow-sm" href="#">
+                                                <svg class="text-[14px]" data-sb-icon="phone_in_talk"></svg>
+                                                <span>Gọi ngay</span>
+                                            </a>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </section>
+
+                        <!-- 3. BẢNG GIÁ THEO KHUNG GIỜ -->
+                        <section class="bg-surface-container-lowest rounded-2xl p-space-lg shadow-sm flex flex-col gap-space-md border border-gray-100">
+                            <div class="flex items-center justify-between border-b pb-2">
+                                <h2 class="text-base font-bold text-on-surface flex items-center gap-space-xs">
+                                    <svg class="text-primary text-[22px]" data-sb-icon="payments"></svg>
+                                    <span>Bảng giá theo khung giờ</span>
+                                </h2>
+                                <span class="text-xs bg-surface-container-high px-space-sm py-1 rounded-full text-on-surface-variant font-medium">Giá theo API</span>
+                            </div>
+                            
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-space-md">
+                                <div class="p-space-md rounded-xl bg-surface-container-low flex flex-col justify-between border border-gray-100">
+                                    <div class="flex items-center justify-between mb-space-xs">
+                                        <span class="text-xs font-bold text-on-surface">Giờ thường</span>
+                                    </div>
+                                    <div class="flex items-baseline gap-1 my-1">
+                                        <span id="priceOffPeak" class="text-2xl font-bold text-primary"></span>
+                                        <span class="text-xs text-on-surface-variant">/ giờ</span>
+                                    </div>
+                                    <p class="text-xs text-on-surface-variant">Khung giờ: <strong id="hoursOffPeak" class="text-on-surface">Ngoài 17:00 - 21:00</strong></p>
+                                </div>
+
+                                <div class="p-space-md rounded-xl bg-secondary-fixed/30 flex flex-col justify-between border border-orange-100">
+                                    <div class="flex items-center justify-between mb-space-xs">
+                                        <span class="text-xs font-bold text-secondary">Giờ vàng (Cao điểm)</span>
+                                    </div>
+                                    <div class="flex items-baseline gap-1 my-1">
+                                        <span id="pricePeak" class="text-2xl font-bold text-secondary"></span>
+                                        <span class="text-xs text-on-surface-variant">/ giờ</span>
+                                    </div>
+                                    <p class="text-xs text-on-surface-variant">Khung giờ: <strong id="hoursPeak" class="text-on-surface">17:00 - 21:00</strong></p>
+                                </div>
+                            </div>
+
+                            <div class="flex items-start gap-space-xs p-space-sm rounded-xl bg-surface-container-low text-on-surface-variant text-xs">
+                                <svg class="text-[18px] text-primary shrink-0 mt-0.5" data-sb-icon="verified_user"></svg>
+                                <span id="priceNotes">Giá chính thức do hệ thống xác nhận khi đặt.</span>
+                            </div>
+                        </section>
+
+                        <!-- 4. TIỆN ÍCH CƠ SỞ -->
+                        <section class="bg-surface-container-lowest rounded-2xl p-space-lg shadow-sm flex flex-col gap-space-md border border-gray-100">
+                            <h2 class="text-base font-bold text-on-surface flex items-center gap-space-xs border-b pb-2">
+                                <svg class="text-primary text-[22px]" data-sb-icon="local_convenience_store"></svg>
+                                <span>Tiện ích sân bãi</span>
+                            </h2>
+                            <div id="amenitiesGrid" class="grid grid-cols-2 sm:grid-cols-3 gap-space-md">
+                            </div>
+                        </section>
+
+                        <!-- 5. CHÍNH SÁCH HỦY VÀ NỘI QUY -->
+                        <section id="policiesSection" class="bg-surface-container-lowest rounded-2xl p-space-lg shadow-sm flex flex-col gap-space-md border border-gray-100" hidden>
+                            <h2 class="text-base font-bold text-on-surface flex items-center gap-space-xs border-b pb-2">
+                                <svg class="text-primary text-[22px]" data-sb-icon="gavel"></svg>
+                                <span>Chính sách hủy sân & Nội quy</span>
+                            </h2>
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-space-md">
+                                <div id="cancellationPolicyCard" class="p-space-md rounded-xl bg-surface-container-low flex flex-col gap-space-sm" hidden>
+                                    <div class="flex items-center gap-space-xs text-error text-xs font-bold uppercase">
+                                        <svg class="text-[18px]" data-sb-icon="assignment_return"></svg>
+                                        <span>Chính sách hủy sân</span>
+                                    </div>
+                                    <p id="cancellationPolicyText" class="text-xs text-on-surface whitespace-pre-line"></p>
+                                </div>
+
+                                <div id="venueRulesCard" class="p-space-md rounded-xl bg-surface-container-low flex flex-col gap-space-sm" hidden>
+                                    <div class="flex items-center gap-space-xs text-on-surface text-xs font-bold uppercase">
+                                        <svg class="text-[18px] text-primary" data-sb-icon="rule"></svg>
+                                        <span>Nội quy sân bãi</span>
+                                    </div>
+                                    <p id="venueRulesList" class="text-xs text-on-surface whitespace-pre-line"></p>
+                                </div>
+                            </div>
+                        </section>
+
+                        <!-- 6. BẢN ĐỒ VỊ TRÍ & LINK MAP CHÍNH XÁC -->
+                        <section id="mapSection" class="bg-surface-container-lowest rounded-2xl p-space-lg shadow-sm flex flex-col gap-space-md border border-gray-100" hidden>
+                            <div class="flex items-center justify-between border-b pb-2">
+                                <h2 class="text-base font-bold text-on-surface flex items-center gap-space-xs">
+                                    <svg class="text-primary text-[22px]" data-sb-icon="map"></svg>
+                                    <span>Bản đồ & Vị trí di chuyển</span>
+                                </h2>
+                                <a id="btnExternalMaps" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-primary text-white font-bold text-xs shadow-sm hover:bg-primary-container transition-all" href="#" target="_blank" rel="noopener noreferrer">
+                                    <svg class="text-[16px]" data-sb-icon="near_me"></svg>
+                                      <span>Xem trên bản đồ</span>
+                                    <svg class="text-[14px]" data-sb-icon="open_in_new"></svg>
+                                </a>
+                                <p id="mapSourceNote" class="text-xs text-on-surface-variant" aria-live="polite"></p>
+                            </div>
+
+                            <p class="text-sm text-on-surface-variant">Vị trí cơ sở trên bản đồ.</p>
+                        </section>
+
+                        <!-- 7. ĐÁNH GIÁ & NHẬN XÉT -->
+                        <section class="bg-surface-container-lowest rounded-2xl p-space-lg shadow-sm flex flex-col gap-space-md border border-gray-100">
+                            <div class="flex items-center justify-between border-b pb-2">
+                                <h2 class="text-base font-bold text-on-surface flex items-center gap-space-xs">
+                                    <svg class="text-primary text-[22px]" data-sb-icon="reviews"></svg>
+                                    <span>Đánh giá sân</span>
+                                </h2>
+                                <span class="text-xs text-outline">Thông tin đánh giá từ API</span>
+                            </div>
+
+                            <div id="reviewScoreCard" class="p-space-md rounded-xl bg-surface-container-low text-center" hidden>
+                                <span class="text-xs text-on-surface-variant">Điểm tham khảo theo dữ liệu sân</span>
+                                <p id="reviewBigScore" class="text-4xl font-extrabold text-on-surface"></p>
+                            </div>
+                            <p id="reviewEmptyState" class="text-sm text-on-surface-variant">Chưa có đánh giá</p>
+                            <div id="reviewsContainer" class="flex flex-col gap-space-md"></div>
+                        </section>
+                    </div>
+
+                    <!-- ================= CỘT PHẢI: KHỐI ĐẶT LỊCH STICKY (5 COLS) ================= -->
+                    <div class="col-span-12 lg:col-span-5 sticky top-24">
+                        <div class="bg-surface-container-lowest rounded-2xl border border-gray-200 shadow-md p-space-lg flex flex-col gap-space-md">
+                            
+                            <div class="flex items-center justify-between border-b pb-space-sm">
+                                <div class="flex items-center gap-space-xs">
+                                    <svg class="text-primary text-[26px]" data-sb-icon="event_available"></svg>
+                                    <h2 class="text-base font-bold text-on-surface tracking-tight">ĐẶT LỊCH CHƠI NGAY</h2>
+                                </div>
+                                <span id="sportNameBooking" class="text-xs text-primary font-bold"></span>
+                            </div>
+
+                            <!-- Mức giá tham khảo -->
+                            <div class="p-space-md rounded-xl bg-surface-container-low flex flex-col gap-1">
+                                <span class="text-[11px] uppercase tracking-wider text-outline font-semibold">Mức giá tham khảo</span>
+                                <div class="flex items-baseline gap-1">
+                                    <span id="bookingCardPriceRange" class="text-xl font-bold text-primary"></span>
+                                    <span class="text-xs text-on-surface-variant">/ giờ</span>
+                                </div>
+                                <div class="flex flex-wrap items-center gap-1.5 mt-1 text-[11px]">
+                                    <span id="bookingCardOffPeakTag" class="px-2 py-0.5 rounded bg-surface-container-highest text-on-surface-variant font-semibold">Giờ thường</span>
+                                    <span id="bookingCardPeakTag" class="px-2 py-0.5 rounded bg-secondary-fixed/60 text-secondary font-bold">Giờ vàng</span>
+                                </div>
+                            </div>
+
+                            <div id="courtPickerContainer" class="flex flex-col gap-1.5" hidden>
+                                <label for="courtPicker" class="text-xs font-bold text-on-surface">Chọn sân</label>
+                                <select id="courtPicker" class="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm"></select>
+                            </div>
+                            <div id="gameModeContainer" class="flex flex-col gap-1.5" hidden>
+                                <label for="gameMode" class="text-xs font-bold text-on-surface">Thể thức</label>
+                                <select id="gameMode" class="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm">
+                                    <option value="SINGLES">Đơn</option>
+                                    <option value="DOUBLES">Đôi</option>
+                                </select>
+                            </div>
+                            <div class="flex flex-col gap-2 border-t pt-3">
+                                <label class="text-xs font-bold text-on-surface" for="slotDateOptions">Ngày chơi — 14 ngày kể từ hôm nay</label>
+                                <div id="slotDateOptions" class="grid grid-cols-2 sm:grid-cols-4 gap-2" aria-label="Chọn ngày"></div>
+                            </div>
+                            <p id="facilityInactiveBanner" class="rounded-xl bg-amber-50 p-3 text-sm font-semibold text-amber-900" role="status" hidden></p>
+                            <div id="slotLoadingState" class="space-y-2" role="status" hidden>
+                                <div class="h-10 animate-pulse rounded-xl bg-surface-container-high"></div>
+                                <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                                    <div class="h-16 animate-pulse rounded-xl bg-surface-container-high"></div>
+                                    <div class="h-16 animate-pulse rounded-xl bg-surface-container-high"></div>
+                                    <div class="h-16 animate-pulse rounded-xl bg-surface-container-high"></div>
+                                </div>
+                                <span class="sr-only">Đang tải khung giờ...</span>
+                            </div>
+                            <div id="slotErrorState" class="rounded-xl bg-red-50 p-3 text-sm text-error" role="alert" hidden>
+                                <p id="slotErrorMessage"></p>
+                                <button id="retrySlotsLoad" type="button" class="mt-2 font-bold underline">Thử lại</button>
+                            </div>
+                            <p id="slotEmptyState" class="rounded-xl bg-surface-container-low p-3 text-sm text-on-surface-variant" role="status" hidden></p>
+                            <p id="selectionNotice" class="rounded-xl bg-amber-50 p-3 text-sm text-amber-900" role="status" hidden></p>
+                            <div id="timeSlotsGrid" class="grid grid-cols-2 sm:grid-cols-3 gap-2" aria-label="Lưới khung giờ"></div>
+                            <div class="flex flex-col gap-1 border-t pt-3 text-sm">
+                                <p id="selectedHoursSummary" class="font-semibold text-on-surface">Đã chọn: 0 giờ</p>
+                                <p id="selectedPriceSummary" class="font-bold text-primary">Tạm tính: 0 đ</p>
+                                <p class="text-xs text-on-surface-variant">Tạm tính, giá chính thức do hệ thống xác nhận khi đặt.</p>
+                            </div>
+                            <button id="btnProceedBooking" type="button" disabled class="w-full h-12 bg-gray-300 text-gray-600 rounded-xl font-bold shadow-sm flex items-center justify-center gap-2 cursor-not-allowed">
+                                <span>Tiếp tục</span>
+                                <svg class="text-[20px]" data-sb-icon="arrow_forward"></svg>
+                            </button>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- MOBILE STICKY BAR -->
+    <aside id="mobileBookingBar" class="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-gray-200 px-margin py-3 shadow-lg" hidden>
+        <div class="flex items-center justify-between gap-space-md">
+            <div class="flex flex-col">
+                <span class="text-[11px] text-gray-400">Giá chỉ từ</span>
+                <div class="flex items-baseline gap-1">
+                    <span id="mobileBottomPrice" class="text-lg font-bold text-primary"></span>
+                    <span class="text-xs text-gray-500">/h</span>
+                </div>
+            </div>
+            <button id="mobileProceedBooking" type="button" disabled class="flex-1 max-w-[200px] h-11 bg-gray-300 text-gray-600 rounded-xl font-bold shadow-sm flex items-center justify-center gap-1 cursor-not-allowed">
+                <span>Tiếp tục</span>
+                <svg class="text-[18px]" data-sb-icon="bolt"></svg>
+            </button>
+        </div>
+    </aside>
+
+    <script src="/shared/header-state.js" defer></script><script src="/shared/header.js" defer></script><script src="/shared/slot-selection.js" defer></script><script src="/booking/bookings-api.js" defer></script>
+    <script src="/chi-tiet-san.js" defer></script>
+</body>
+</html>

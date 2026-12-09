@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="utf-8">
+    <meta content="width=device-width, initial-scale=1.0" name="viewport">
+    <title>SportBooking - Trang chủ Đặt sân thể thao Hà Nội</title>
+
+
+
+
+
+    <style>
+        @layer base {
+            html, body { margin: 0; padding: 0; }
+            body { overscroll-behavior: none; }
+            main > :first-child { margin-top: 0 !important; }
+            main > :last-child { margin-bottom: 0 !important; }
+        }
+        ::-webkit-scrollbar { display: none; }
+    </style>
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    colors: {
+                        "primary": "#006b2c",
+                        "on-primary": "#ffffff",
+                        "primary-container": "#00873a",
+                        "on-primary-container": "#f7fff2",
+                        "secondary": "#9d4300",
+                        "secondary-container": "#fd761a",
+                        "on-secondary": "#ffffff",
+                        "secondary-fixed": "#ffdbca",
+                        "on-secondary-fixed-variant": "#783200",
+                        "tertiary": "#0051d5",
+                        "tertiary-fixed": "#dbe1ff",
+                        "on-tertiary-fixed-variant": "#003ea8",
+                        "surface": "#f9f9ff",
+                        "on-surface": "#141b2b",
+                        "on-surface-variant": "#3e4a3d",
+                        "surface-container": "#e9edff",
+                        "surface-container-low": "#f1f3ff",
+                        "surface-container-high": "#e1e8fd",
+                        "surface-container-lowest": "#ffffff",
+                        "outline": "#6e7b6c",
+                        "outline-variant": "#bdcaba",
+                        "error": "#ba1a1a"
+                    },
+                    spacing: { "margin": "1.25rem" }
+                }
+            }
+        };
+    </script>
+<link rel="stylesheet" href="/shared/header.css">    <script src="/shared/icons.js"></script>
+</head>
+
+<body class="bg-surface font-['Be_Vietnam_Pro'] text-on-surface antialiased">
+
+    <!-- HEADER ĐỒNG BỘ TOÀN HỆ THỐNG -->
+    <div data-shared-header></div>
+
+    <!-- MAIN LANDING CONTENT -->
+    <main class="w-full pt-20 min-h-screen bg-surface">
+        <div class="flex flex-col w-full">
+
+            <!-- ==========================================
+                 SECTION 1: HERO & QUICK SEARCH
+                 ========================================== -->
+            <section class="relative w-full overflow-hidden bg-gradient-to-b from-surface-container-high/60 via-surface to-surface pt-12 pb-20 px-margin">
+                <div class="absolute -top-36 left-1/2 -translate-x-1/2 w-[1100px] h-[500px] bg-gradient-to-tr from-primary/12 via-secondary-fixed/20 to-tertiary-fixed/20 blur-3xl rounded-full pointer-events-none -z-10"></div>
+               
+                <div class="max-w-[1360px] mx-auto flex flex-col gap-9 items-center text-center">
+                   
+                    <div class="flex flex-col items-center max-w-5xl mx-auto gap-4 pt-2">
+                        <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-primary/10 text-primary text-xs md:text-sm font-bold border border-primary/20 shadow-sm">
+                            <svg class="text-primary text-[18px]" data-sb-icon="verified"></svg>
+                            <span>Nền tảng đặt sân thể thao tại Hà Nội</span>
+                        </div>
+                       
+                        <div class="flex flex-wrap items-center justify-center gap-x-3 gap-y-2 text-2xl sm:text-3xl md:text-4xl lg:text-[44px] font-black text-slate-900 tracking-tight leading-snug">
+                            <span>Đặt sân dễ dàng</span>
+                            <span class="text-primary font-black mx-1">•</span>
+                            <span>Giữ sân linh hoạt</span>
+                            <span class="text-primary font-black mx-1">•</span>
+                            <span>Thỏa mãn đam mê</span>
+                        </div>
+                       
+                        <p class="text-sm md:text-base text-on-surface-variant max-w-2xl font-normal leading-relaxed">
+                            Khảo sát chuẩn thực tế <span data-stat-total></span> tại <span data-district-count></span> quận Hà Nội. Đặt lịch giữ slot tức thì và quản lý lịch chơi dễ dàng.
+                        </p>
+                    </div>
+
+
+
+            <!-- ==========================================
+                 SECTION 2: DANH MỤC BỘ MÔN (3 BỘ MÔN CHUẨN)
+                 ========================================== -->
+            <section class="w-full py-8 px-margin -mt-8 relative z-10">
+                <div class="max-w-[1040px] mx-auto">
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-5 md:gap-6">
+                       
+                        <!-- 1. Cầu lông -->
+                        <div data-home-sport="BADMINTON" class="bg-surface-container-lowest rounded-2xl p-6 border border-gray-100 shadow-sm hover:shadow-lg hover:-translate-y-1.5 transition-all duration-200 cursor-pointer group flex flex-col items-center text-center">
+                            <div class="w-16 h-16 rounded-2xl bg-primary/10 text-primary flex items-center justify-center mb-3.5 group-hover:bg-primary group-hover:text-white transition-colors duration-200 shadow-sm">
+                                <svg class="text-[34px]" data-sb-icon="sports"></svg>
+                            </div>
+                            <h3 class="text-lg font-bold text-on-surface group-hover:text-primary transition-colors">Cầu lông</h3>
+                            <span class="text-xs text-on-surface-variant mt-1 font-medium" data-sport-count="BADMINTON"></span>
+                        </div>
+
+                        <!-- 2. Bóng đá mini -->
+                        <div data-home-sport="FOOTBALL_MINI" class="bg-surface-container-lowest rounded-2xl p-6 border border-gray-100 shadow-sm hover:shadow-lg hover:-translate-y-1.5 transition-all duration-200 cursor-pointer group flex flex-col items-center text-center">
+                            <div class="w-16 h-16 rounded-2xl bg-secondary-fixed text-on-secondary-fixed-variant flex items-center justify-center mb-3.5 group-hover:bg-secondary-container group-hover:text-white transition-colors duration-200 shadow-sm">
+                                <svg class="text-[34px]" data-sb-icon="sports_soccer"></svg>
+                            </div>
+                            <h3 class="text-lg font-bold text-on-surface group-hover:text-secondary transition-colors">Bóng đá mini</h3>
+                            <span class="text-xs text-on-surface-variant mt-1 font-medium" data-sport-count="FOOTBALL_MINI"></span>
+                        </div>
+
+                        <!-- 3. Pickleball -->
+                        <div data-home-sport="PICKLEBALL" class="bg-surface-container-lowest rounded-2xl p-6 border border-gray-100 shadow-sm hover:shadow-lg hover:-translate-y-1.5 transition-all duration-200 cursor-pointer group flex flex-col items-center text-center">
+                            <div class="w-16 h-16 rounded-2xl bg-tertiary-fixed text-on-tertiary-fixed-variant flex items-center justify-center mb-3.5 group-hover:bg-tertiary group-hover:text-white transition-colors duration-200 shadow-sm">
+                                <svg class="text-[34px]" data-sb-icon="sports_cricket"></svg>
+                            </div>
+                            <h3 class="text-lg font-bold text-on-surface group-hover:text-tertiary transition-colors">Pickleball</h3>
+                            <span class="text-xs text-on-surface-variant mt-1 font-medium" data-sport-count="PICKLEBALL"></span>
+                        </div>
+
+                    </div>
+                </div>
+            </section>
+
+
+            <!-- ==========================================
+                 SECTION 3: SÂN NỔI BẬT GẦN BẠN
+                 ========================================== -->
+            <section class="w-full py-12 px-margin">
+                <div class="max-w-[1280px] mx-auto flex flex-col gap-6">
+                   
+                    <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+                        <div>
+                            <div class="flex items-center gap-2">
+                                <span class="h-2 w-7 bg-primary rounded-full"></span>
+                                <span class="text-xs uppercase tracking-wider text-primary font-bold">Lựa chọn hàng đầu</span>
+                            </div>
+                            <h2 class="text-2xl md:text-3xl font-extrabold text-on-surface mt-1">Cơ sở nổi bật được đánh giá cao</h2>
+                            <p class="text-xs md:text-sm text-on-surface-variant mt-0.5">Các sân được người dùng đặt nhiều nhất với mặt sân và dịch vụ chuẩn 5 sao</p>
+                        </div>
+                       
+                        <a href="tim-san.html" class="inline-flex items-center gap-1 text-sm font-bold text-primary hover:text-primary-container transition-colors group self-start sm:self-end">
+                            <span>Xem tất cả <span data-stat-total></span></span>
+                            <svg class="text-[18px] group-hover:translate-x-1 transition-transform" data-sb-icon="arrow_forward"></svg>
+                        </a>
+                    </div>
+
+                    <div id="featuredCourtsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6"></div>
+
+                </div>
+            </section>
+
+
+            <!-- ==========================================
+                 SECTION 4: KÈO GIAO LƯU HÔM NAY
+                 ========================================== -->
+            <section id="matchmakingSection" data-matchmaking-controls hidden class="w-full py-12 px-margin bg-surface-container-low/60 border-y border-gray-100">
+                <div class="max-w-[1280px] mx-auto flex flex-col gap-8">
+                    <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+                        <div>
+                            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-red-100 text-red-700 text-xs font-bold mb-1">
+                                <span>LIVE MATCHMAKING</span>
+                            </div>
+                            <h2 class="text-2xl md:text-3xl font-extrabold text-on-surface">Các trận đấu đang chờ đối thủ hôm nay</h2>
+                            <p class="text-xs md:text-sm text-on-surface-variant mt-0.5">Tham gia giao lưu thể thao, tìm đồng đội ngang trình và chia sẻ chi phí sân minh bạch</p>
+                        </div>
+                        <a href="#" class="inline-flex items-center gap-1 text-sm font-bold text-secondary hover:text-secondary-container transition-colors group self-start sm:self-end">
+                            <span>Xem tất cả phòng chờ</span>
+                            <svg class="text-[18px]" data-sb-icon="chevron_right"></svg>
+                        </a>
+                    </div>
+                    <div id="matchmakingEmpty" class="bg-surface-container-lowest rounded-2xl p-8 text-center text-on-surface-variant shadow-sm">
+                        <svg class="text-3xl" data-sb-icon="groups"></svg>
+                        <p class="mt-2">Chưa có dữ liệu trận giao lưu để hiển thị.</p>
+                    </div>
+                </div>
+            </section>
+            <section data-matchmaking-coming-soon class="w-full px-margin py-5">
+                <div class="mx-auto flex max-w-[1280px] items-center justify-between rounded-xl bg-surface-container-low px-4 py-3 text-sm text-on-surface-variant">
+                    <span>Tìm đối và ghép kèo</span>
+                    <span class="rounded-full bg-surface-container px-2.5 py-1 text-xs font-bold">Sắp có</span>
+                </div>
+            </section>
+
+            <!-- ==========================================
+                 SECTION 5: THỐNG KÊ HỆ THỐNG & CAM KẾT
+                 ========================================== -->
+            <section id="statisticsSection" class="w-full py-16 px-margin">
+                <div class="max-w-[1280px] mx-auto">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6" id="facilityStats">
+                        <div class="bg-surface-container-low rounded-2xl p-6 flex items-center gap-4 shadow-sm border border-gray-100">
+                            <div class="w-14 h-14 rounded-2xl bg-primary/10 text-primary flex items-center justify-center flex-shrink-0">
+                                <svg class="text-[30px]" data-sb-icon="stadium"></svg>
+                            </div>
+                            <div class="flex flex-col min-w-0">
+                                <span class="text-xl font-extrabold text-on-surface" data-stat-total></span>
+                                <span class="text-xs text-on-surface-variant font-medium mt-0.5">Cơ sở trong hệ thống</span>
+                            </div>
+                        </div>
+                        <div class="bg-surface-container-low rounded-2xl p-6 flex items-center gap-4 shadow-sm border border-gray-100">
+                            <div class="w-14 h-14 rounded-2xl bg-primary/10 text-primary flex items-center justify-center flex-shrink-0">
+                                <svg class="text-[30px]" data-sb-icon="sports"></svg>
+                            </div>
+                            <div class="flex flex-col min-w-0">
+                                <span class="text-xl font-extrabold text-on-surface" data-stat-sport="BADMINTON"></span>
+                                <span class="text-xs text-on-surface-variant font-medium mt-0.5">Cầu lông</span>
+                            </div>
+                        </div>
+                        <div class="bg-surface-container-low rounded-2xl p-6 flex items-center gap-4 shadow-sm border border-gray-100">
+                            <div class="w-14 h-14 rounded-2xl bg-secondary-fixed text-on-secondary-fixed-variant flex items-center justify-center flex-shrink-0">
+                                <svg class="text-[30px]" data-sb-icon="sports_soccer"></svg>
+                            </div>
+                            <div class="flex flex-col min-w-0">
+                                <span class="text-xl font-extrabold text-on-surface" data-stat-sport="FOOTBALL_MINI"></span>
+                                <span class="text-xs text-on-surface-variant font-medium mt-0.5">Bóng đá mini</span>
+                            </div>
+                        </div>
+                        <div class="bg-surface-container-low rounded-2xl p-6 flex items-center gap-4 shadow-sm border border-gray-100">
+                            <div class="w-14 h-14 rounded-2xl bg-tertiary-fixed text-on-tertiary-fixed-variant flex items-center justify-center flex-shrink-0">
+                                <svg class="text-[30px]" data-sb-icon="sports_cricket"></svg>
+                            </div>
+                            <div class="flex flex-col min-w-0">
+                                <span class="text-xl font-extrabold text-on-surface" data-stat-sport="PICKLEBALL"></span>
+                                <span class="text-xs text-on-surface-variant font-medium mt-0.5">Pickleball</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+        </div>
+    </main>
+
+    <div data-shared-footer></div>
+
+    <!-- SCRIPT ĐIỀU HƯỚNG VÀ XỬ LÝ DỮ LIỆU ĐỘNG -->
+    <script src="/shared/header-state.js" defer></script><script src="/shared/header.js" defer></script><script src="/shared/facilities-api.js" defer></script>
+    <script src="/shared/support-constants.js" defer></script><script src="/shared/footer.js" defer></script><script src="/trangchu-user.js" defer></script>
+</body>
+</html>
