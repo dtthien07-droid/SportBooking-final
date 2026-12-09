@@ -113,6 +113,14 @@ function createAdminRouter({
     ));
   });
 
+  router.delete('/courts/:id', requireAuth, requireAdmin, async (request, response) => {
+    response.json(await adminFacilitiesService.deleteCourt(
+      request.params.id,
+      request.body,
+      request.auth.user.id
+    ));
+  });
+
   router.get(
     '/courts/:id/time-slots/summary',
     requireAuth,

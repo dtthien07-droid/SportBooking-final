@@ -5,6 +5,8 @@ const path = require('node:path');
 const dotenv = require('dotenv');
 const mysql = require('mysql2/promise');
 
+const PRODUCTION_DATABASE_NAME = 'sportbooking';
+
 if (process.env.APP_ENV !== 'test') {
   dotenv.config({ path: path.resolve(__dirname, '..', '..', '.env') });
 }
@@ -24,6 +26,10 @@ function validateDatabaseConfig(env = process.env) {
     throw new Error('DB_NAME must be a valid database identifier.');
   }
 
+  if (appEnv === 'production' && databaseName !== PRODUCTION_DATABASE_NAME) {
+    throw new Error(`Production connections require DB_NAME=${PRODUCTION_DATABASE_NAME}.`);
+  }
+
   if (databaseName.toLowerCase() === 'sportbooking_system') {
     throw new Error('Connections to sportbooking_system are disabled.');
   }
@@ -40,6 +46,16 @@ function validateDatabaseConfig(env = process.env) {
     throw new Error('DB_HOST, DB_USER, and DB_PASSWORD must be configured.');
   }
 
+  if (appEnv === 'production'
+      && (typeof env.DB_PASSWORD !== 'string' || env.DB_PASSWORD.trim().length === 0)) {
+    throw new Error('Production connections require a non-empty DB_PASSWORD.');
+  }
+
+  if (appEnv === 'production'
+      && databaseUser.trim().toLowerCase().split('.').pop() === 'root') {
+    throw new Error('Production connections must not use the root database user.');
+  }
+
   const port = Number(env.DB_PORT);
 
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
@@ -50,8 +66,14 @@ function validateDatabaseConfig(env = process.env) {
     throw new Error('Test connections require DB_SSL to be true or false.');
   }
 
-  if (appEnv !== 'test' && env.DB_SSL !== 'true') {
+  if (appEnv === 'production' && env.DB_SSL !== 'true') {
     throw new Error('TiDB Cloud connections require DB_SSL=true.');
+  }
+
+  if (appEnv === 'development'
+      && env.DB_SSL !== undefined
+      && !['true', 'false'].includes(env.DB_SSL)) {
+    throw new Error('Development connections require DB_SSL to be true or false when set.');
   }
 
   const ssl = env.DB_SSL === 'true'

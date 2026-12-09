@@ -855,6 +855,57 @@ function createAdminFacilitiesService(pool) {
         });
         return { id };
       });
+    },
+
+    async deleteCourt(rawId, input, adminUserId) {
+      const id = positiveId(rawId, 'court');
+      requireObjectInput(input);
+      const expected = parseUpdatedAt(input.expected_updated_at);
+      return transaction(async (connection) => {
+        const [courtRows] = await connection.execute(
+          'SELECT facility_id FROM courts WHERE id = ?',
+          [id]
+        );
+        if (!courtRows.length) {
+          throw failure(404, 'COURT_NOT_FOUND', 'Không tìm thấy sân.');
+        }
+        await connection.execute(
+          'SELECT id FROM facilities WHERE id = ? FOR UPDATE',
+          [courtRows[0].facility_id]
+        );
+        const current = await lockAndCheckUpdatedAt(connection, 'courts', id, expected);
+        await connection.execute(
+          'SELECT id FROM time_slots WHERE court_id = ? ORDER BY id FOR UPDATE',
+          [id]
+        );
+        const [bookingRows] = await connection.execute(
+          'SELECT booking_id FROM booking_slots WHERE court_id = ? ORDER BY id FOR UPDATE',
+          [id]
+        );
+        if (bookingRows.length > 0) {
+          const bookingCount = new Set(bookingRows.map((row) => String(row.booking_id))).size;
+          throw failure(
+            409,
+            'COURT_HAS_BOOKING_HISTORY',
+            'Sân đã có lịch sử đặt sân nên không thể xóa. Hãy tạm khóa sân thay vì xóa.',
+            { booking_count: bookingCount }
+          );
+        }
+
+        await connection.execute('DELETE FROM time_slots WHERE court_id = ?', [id]);
+        await connection.execute('DELETE FROM courts WHERE id = ?', [id]);
+        await writeAudit(connection, {
+          adminUserId,
+          action: 'COURT_DELETE',
+          resourceType: 'court',
+          resourceId: id,
+          details: {
+            facility_id: String(current.facility_id),
+            court_name: current.name
+          }
+        });
+        return { id, name: current.name };
+      });
     }
   };
 }

@@ -23,6 +23,11 @@ test('slot generator config uses defaults, validates day range, and follows APP_
 
   assert.equal(readSlotGeneratorEnabled({ APP_ENV: 'development' }, warn), true);
   assert.equal(readSlotGeneratorEnabled({ APP_ENV: 'test' }, warn), false);
+  assert.equal(readSlotGeneratorEnabled({ APP_ENV: 'production' }, warn), false);
+  assert.equal(readSlotGeneratorEnabled({
+    APP_ENV: 'production',
+    SLOT_GENERATOR_ENABLED: 'true'
+  }, warn), true);
   assert.equal(readSlotGeneratorEnabled({ APP_ENV: 'test', SLOT_GENERATOR_ENABLED: 'true' }, warn), true);
   assert.equal(readSlotGeneratorEnabled({ APP_ENV: 'development', SLOT_GENERATOR_ENABLED: 'false' }, warn), false);
   assert.equal(readSlotGeneratorEnabled({ APP_ENV: 'test', SLOT_GENERATOR_ENABLED: 'invalid' }, warn), false);
@@ -79,8 +84,20 @@ test('slot generator logs its effective date window and inserted count, includin
   assert.match(messages[0], /Started: days=16, dates=2026-11-08\.\.2026-11-23/);
   assert.match(messages[1], /Finished: days=16, dates=2026-11-08\.\.2026-11-23, courts=1, slots_added=16/);
 
+  const databaseError = Object.assign(
+    new Error('database failure with private SQL parameters'),
+    { code: 'ER_ACCESS_DENIED_ERROR', errno: 1045, sqlState: '28000' }
+  );
   await assert.rejects(runSlotGenerator({
-    getConnection: async () => { throw new Error('test connection failure'); }
-  }, { daysAhead: 16, now: new Date('2026-11-08T05:00:00.000Z'), logger }), /test connection failure/);
-  assert.match(messages[3], /Finished: days=16, status=error.*test connection failure/);
+    getConnection: async () => { throw databaseError; }
+  }, { daysAhead: 16, now: new Date('2026-11-08T05:00:00.000Z'), logger }), databaseError);
+  assert.match(messages[3], /Finished: days=16, status=error/);
+  const databaseLog = JSON.parse(messages[4]);
+  assert.equal(databaseLog.code, 'ER_ACCESS_DENIED_ERROR');
+  assert.equal(databaseLog.errno, 1045);
+  assert.equal(databaseLog.sqlState, '28000');
+  assert.equal(databaseLog.module, 'facilities');
+  assert.equal(databaseLog.operation, 'runSlotGenerator');
+  assert.equal(Object.hasOwn(databaseLog, 'timestamp'), true);
+  assert.doesNotMatch(messages[4], /private SQL parameters/);
 });

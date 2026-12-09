@@ -15,7 +15,7 @@ const {
 const { assertAllowedDatabase } = require('../../infra/database/facilities-db');
 const { validateDatabaseConfig } = require('../src/config/database');
 
-test('test database configuration supports local MariaDB without TLS', () => {
+test('test and development database configurations support local MySQL without TLS', () => {
   const config = validateDatabaseConfig({
     APP_ENV: 'test',
     DB_NAME: 'sportbooking_test',
@@ -33,11 +33,84 @@ test('test database configuration supports local MariaDB without TLS', () => {
       DB_NAME: 'sportbooking',
       DB_HOST: '127.0.0.1',
       DB_PORT: '3306',
-      DB_USER: 'root',
-      DB_PASSWORD: '',
+      DB_USER: 'sportbooking_app',
+      DB_PASSWORD: 'test-password',
       DB_SSL: 'false'
     }),
     /TiDB Cloud connections require DB_SSL=true/
+  );
+  const developmentConfig = validateDatabaseConfig({
+    APP_ENV: 'development',
+    DB_NAME: 'sportbooking_dev',
+    DB_HOST: 'localhost',
+    DB_PORT: '3306',
+    DB_USER: 'sportbooking_app',
+    DB_PASSWORD: '',
+    DB_SSL: 'false'
+  });
+  assert.equal(developmentConfig.ssl, false);
+  assert.doesNotThrow(() => validateDatabaseConfig({
+    APP_ENV: 'development',
+    DB_NAME: 'another_dev_database',
+    DB_HOST: 'localhost',
+    DB_PORT: '3306',
+    DB_USER: 'sportbooking_app',
+    DB_PASSWORD: '',
+    DB_SSL: 'false'
+  }));
+});
+
+test('production database configuration requires the approved TiDB database and non-root user', () => {
+  const config = validateDatabaseConfig({
+    APP_ENV: 'production',
+    DB_NAME: 'sportbooking',
+    DB_HOST: 'tidb.example.test',
+    DB_PORT: '4000',
+    DB_USER: 'sportbooking_app',
+    DB_PASSWORD: 'test-password',
+    DB_SSL: 'true'
+  });
+  assert.deepEqual(config.ssl, { minVersion: 'TLSv1.2' });
+  for (const DB_PASSWORD of ['', '   ']) {
+    assert.throws(
+      () => validateDatabaseConfig({
+        APP_ENV: 'production',
+        DB_NAME: 'sportbooking',
+        DB_HOST: 'tidb.example.test',
+        DB_PORT: '4000',
+        DB_USER: 'sportbooking_app',
+        DB_PASSWORD,
+        DB_SSL: 'true'
+      }),
+      /Production connections require a non-empty DB_PASSWORD/
+    );
+  }
+
+  for (const DB_USER of ['root', 'tenant.root', ' ROOT ']) {
+    assert.throws(
+      () => validateDatabaseConfig({
+        APP_ENV: 'production',
+        DB_NAME: 'sportbooking',
+        DB_HOST: 'tidb.example.test',
+        DB_PORT: '4000',
+        DB_USER,
+        DB_PASSWORD: 'test-password',
+        DB_SSL: 'true'
+      }),
+      /must not use the root database user/
+    );
+  }
+  assert.throws(
+    () => validateDatabaseConfig({
+      APP_ENV: 'production',
+      DB_NAME: 'sportbooking_dev',
+      DB_HOST: 'tidb.example.test',
+      DB_PORT: '4000',
+      DB_USER: 'sportbooking_app',
+      DB_PASSWORD: 'test-password',
+      DB_SSL: 'true'
+    }),
+    /Production connections require DB_NAME=sportbooking/
   );
 });
 

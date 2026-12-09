@@ -5,6 +5,7 @@ require('dotenv').config({ path: path.resolve(__dirname, '..', '.env') });
 
 const { createApp } = require('./app');
 const { closePool, getPool } = require('./config/database');
+const { logDatabaseError } = require('./config/database-error-logger');
 const {
   readSlotDaysAhead,
   readSlotGeneratorEnabled,
@@ -20,10 +21,20 @@ const app = createApp({ pool: getPool() });
 const server = app.listen(port);
 const expiryTimer = setInterval(() => {
   app.locals.bookingsService.releaseExpiredBookings().catch((error) => {
-    console.error(`[Booking Expiry Job] Failed: ${error.message}`);
+    if (!logDatabaseError(error, {
+      module: 'bookings',
+      operation: 'releaseExpiredBookings'
+    })) {
+      console.error('[Booking Expiry Job] Failed.');
+    }
   });
   app.locals.bookingsService.completeDueBookings().catch((error) => {
-    console.error(`[Booking Completion Job] Failed: ${error.message}`);
+    if (!logDatabaseError(error, {
+      module: 'bookings',
+      operation: 'completeDueBookings'
+    })) {
+      console.error('[Booking Completion Job] Failed.');
+    }
   });
 }, 60_000);
 expiryTimer.unref();
@@ -39,8 +50,8 @@ function runSlotGeneration() {
   slotGeneratorRunning = true;
   Promise.resolve()
     .then(() => runSlotGenerator(getPool(), { daysAhead: slotDaysAhead, logger: console }))
-    .catch((error) => {
-      console.error(`[Slot Generator] Failed: ${error.message}`);
+    .catch(() => {
+      console.error('[Slot Generator] Failed; see the diagnostic log above.');
     })
     .finally(() => {
       slotGeneratorRunning = false;

@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const state = require('../admin/facilities-state.js');
+const api = require('../admin/admin-api.js');
 
 const frontendRoot = path.resolve(__dirname, '..');
 const page = fs.readFileSync(path.join(frontendRoot, 'admin', 'facilities-page.js'), 'utf8');
@@ -148,6 +149,31 @@ test('facility deletion confirmation, no-court status, and facility summary are 
   );
 });
 
+test('court deletion API sends the optimistic timestamp to the admin endpoint', async () => {
+  const previousFetch = global.fetch;
+  const requests = [];
+  global.fetch = async (url, options) => {
+    requests.push({ url, options });
+    return new Response(JSON.stringify({ id: '18', name: 'Sân A' }), {
+      status: 200,
+      headers: { 'content-type': 'application/json' }
+    });
+  };
+  try {
+    const result = await api.deleteAdminCourt('18', {
+      expected_updated_at: '2026-12-01T10:00:00.000Z'
+    });
+    assert.deepEqual(result, { id: '18', name: 'Sân A' });
+    assert.equal(requests[0].url, '/api/v1/admin/courts/18');
+    assert.equal(requests[0].options.method, 'DELETE');
+    assert.deepEqual(JSON.parse(requests[0].options.body), {
+      expected_updated_at: '2026-12-01T10:00:00.000Z'
+    });
+  } finally {
+    global.fetch = previousFetch;
+  }
+});
+
 test('court form accepts supported sports and integer prices only', () => {
   assert.deepEqual(state.normalizeCourtForm({
     name: 'Sân A', sport_type: 'BADMINTON', price_normal: '100000',
@@ -188,7 +214,7 @@ test('facility filters retain search, district, and status with balanced widths'
   assert.doesNotMatch(page, /sport_type.*filter|filter.*sport_type/i);
 });
 
-test('facility summary, table order, statuses, and disabled actions use live admin data', () => {
+test('facility summary, table order, statuses, and row actions use live admin data', () => {
   const tableHead = html.match(/<thead>[\s\S]*?<\/thead>/)?.[0] || '';
   assert.match(page, /renderSummary\(\{/);
   assert.match(page, /result\.summary\.avg_fill_rate_percent/);
@@ -208,21 +234,11 @@ test('facility summary, table order, statuses, and disabled actions use live adm
   assert.match(addButton, /disabled/);
   assert.match(addButton, /aria-disabled="true"/);
   assert.match(addButton, /class="admin-mockup-soon">Sắp có<\/span>/);
-  assert.match(html, /Chức năng chỉnh sửa và xóa cơ sở\/sân chưa thể sử dụng\./);
-  const staticActionButtons = html.match(/<button\b[^>]*title="Chưa thể chỉnh sửa \/ xóa được"[^>]*>/g) || [];
-  assert.equal(staticActionButtons.length, 8);
-  for (const button of staticActionButtons) {
-    assert.match(button, /disabled/);
-    assert.match(button, /aria-disabled="true"/);
-    assert.match(button, /aria-label="Chưa thể chỉnh sửa \/ xóa được"/);
-  }
-  assert.equal((page.match(/edit\.disabled = true;/g) || []).length, 2);
-  assert.equal((page.match(/remove\.disabled = true;/g) || []).length, 2);
-  assert.equal((page.match(/setAttribute\('aria-disabled', 'true'\)/g) || []).length, 4);
-  assert.doesNotMatch(page, /edit\.addEventListener\('click', \(\) => openFacilityDialog/);
-  assert.doesNotMatch(page, /remove\.addEventListener\('click', \(\) => deleteFacility/);
+  assert.match(html, /Quản lý thông tin cơ sở, sân bãi và trạng thái hoạt động\./);
+  assert.doesNotMatch(page, /(?:edit|remove)\.disabled = true;/);
+  assert.match(page, /edit\.addEventListener\('click', \(\) => openFacilityDialog\(facility\.id\)\)/);
+  assert.match(page, /remove\.addEventListener\('click', \(\) => deleteFacility\(facility\)\)/);
   assert.doesNotMatch(page, /open-drawer-btn'\)\?\.addEventListener/);
-  assert.match(page, /Chưa thể chỉnh sửa \/ xóa được/);
   assert.match(page, /SportBookingIcons\.createIcon\('delete'/);
   assert.match(page, /expected_updated_at: facility\.updated_at/);
   assert.match(page, /function confirmStatusChange/);
@@ -233,6 +249,9 @@ test('facility summary, table order, statuses, and disabled actions use live adm
   assert.match(page, /function updateFacilityRow/);
   assert.match(page, /row\.replaceWith\(buildMockupFacilityRow\(facility\)\)/);
   assert.match(page, /expected_updated_at: el\.courtForm\.dataset\.updatedAt/);
+  assert.match(page, /edit\.addEventListener\('click', \(\) => fillCourtForm\(court\)\)/);
+  assert.match(page, /remove\.addEventListener\('click', \(\) => deleteCourt\(court\)\)/);
+  assert.match(page, /api\.deleteAdminCourt\(court\.id/);
   assert.match(page, /data-no-courts/);
   assert.match(html, /id="facilityMutationBanner"[^>]*role="status"/);
 });

@@ -28,6 +28,7 @@
     FACILITY_NOT_FOUND: 'Không tìm thấy cơ sở.',
     COURT_NOT_FOUND: 'Không tìm thấy sân.',
     COURT_NAME_CONFLICT: 'Tên sân đã tồn tại trong cơ sở này.',
+    COURT_HAS_BOOKING_HISTORY: 'Sân đã có lịch sử đặt sân nên không thể xóa. Hãy tạm khóa sân thay vì xóa.',
     BOOKING_NOT_FOUND: 'Không tìm thấy đơn đặt sân.',
     BOOKING_NOT_CANCELLABLE: 'Đơn đã hoàn thành, hết hạn hoặc đã hủy nên không thể hủy sự cố.',
     BOOKING_EXPIRED: 'Đơn đặt sân đã hết hạn.',
@@ -284,6 +285,13 @@
     });
   }
 
+  function deleteAdminCourt(id, values) {
+    return requestJson(`/api/v1/admin/courts/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      body: JSON.stringify(values)
+    });
+  }
+
   function getAdminTimeSlots(courtId, dateOrRange, fromDate, toDate) {
     let params;
     if (dateOrRange && typeof dateOrRange === 'object') {
@@ -354,6 +362,7 @@
     clearCache,
     createAdminCourt,
     createAdminFacility,
+    deleteAdminCourt,
     deleteAdminFacility,
     exportBookings,
     exportDashboard,

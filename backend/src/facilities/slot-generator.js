@@ -6,6 +6,7 @@ const SLOT_DAYS_AHEAD_MAX = 60;
 const HOUR_MINUTES = 60;
 const PEAK_START_MINUTES = 17 * HOUR_MINUTES;
 const PEAK_END_MINUTES = 21 * HOUR_MINUTES;
+const { logDatabaseError } = require('../config/database-error-logger');
 
 function readSlotDaysAhead(env = process.env, warn = console.warn) {
   const rawValue = env.SLOT_DAYS_AHEAD;
@@ -255,7 +256,14 @@ async function runSlotGenerator(pool, options = {}) {
     log('info', `[Slot Generator] Finished: days=${daysAhead}, dates=${serviceDates[0]}..${serviceDates.at(-1)}, courts=${summary.courtsProcessed}, slots_added=${summary.slotsInserted}, duration_ms=${Date.now() - startedAt}.`);
     return summary;
   } catch (error) {
-    log('error', `[Slot Generator] Finished: days=${daysAhead}, status=error, duration_ms=${Date.now() - startedAt}, error=${error.message}.`);
+    log('error', `[Slot Generator] Finished: days=${daysAhead}, status=error, duration_ms=${Date.now() - startedAt}.`);
+    if (logger) {
+      logDatabaseError(error, {
+        module: 'facilities',
+        operation: 'runSlotGenerator',
+        logger
+      });
+    }
     throw error;
   } finally {
     connection?.release();

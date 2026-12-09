@@ -1,3 +1,10 @@
+# 2026-12-09 — Hardening production và hoàn thiện quản trị cơ sở/sân
+- Production chỉ nhận DB `sportbooking`, từ chối user root (kể cả tên TiDB kết thúc `.root`) và mật khẩu DB rỗng, yêu cầu `DB_SSL=true` và `COOKIE_SECURE=true`; development/test không áp guard production và localhost hỗ trợ `DB_SSL=false`.
+- Slot generator mặc định tắt trong production; bật tường minh mới chạy. `.env.example` tắt rõ slot generation để kiểm thử. Lỗi DB được ghi có cấu trúc với timestamp, code, errno, sqlState, module/operation và request ID, không ghi message/stack/SQL/parameters; phản hồi lỗi nội bộ vẫn chung.
+- Nối nút sửa/xóa cơ sở với API hiện có; thêm API/UI xóa sân trong transaction, optimistic timestamp và audit; từ chối xóa sân có booking history.
+- Backend unit tests: 53/53 (baseline 43/43); frontend: 239/239 (baseline 238/238); `node --check` và `git diff --check` đạt. Không chạy integration suite, server, migration, seed hoặc slot generator.
+- Cấu hình `.env` cục bộ đang trỏ tới TiDB nhưng khai báo `APP_ENV=development`; không chỉnh sửa hoặc dùng cấu hình đó để chạy. Kiểm tra đọc-only MySQL loopback với `DB_SSL=false` không xác thực được do thiếu thông tin đăng nhập local; cần xác nhận cấu hình local trước khi kiểm tra kết nối thực tế. Chưa deploy.
+
 ## 2026-11-16 — Loại dữ liệu trước deploy khỏi số liệu Admin
 - Dùng chung điều kiện booking hợp lệ: user còn tồn tại và `created_at` từ `2026-11-15T17:00:00.000Z`; áp dụng cho danh sách, thống kê, biểu đồ, top sân, xuất Excel và slot.
 - Đồng bộ `today`/`7d`/`30d` theo ngày tạo đơn UTC+7, status sáu nhóm, page size backend 10 và kỳ thống kê giữa Tổng quan/Đơn đặt sân; ghi rõ Ngày chơi là bộ lọc riêng.

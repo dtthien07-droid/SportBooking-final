@@ -12,6 +12,9 @@ function getCookieName(env = process.env) {
 
 function getSecureCookieSetting(env = process.env) {
   const value = env.COOKIE_SECURE;
+  if (env.APP_ENV === 'production' && value !== 'true') {
+    throw new Error('Production requires COOKIE_SECURE=true.');
+  }
   if (value !== undefined && value !== 'true' && value !== 'false') {
     throw new Error('COOKIE_SECURE must be true or false.');
   }

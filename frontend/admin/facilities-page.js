@@ -179,19 +179,15 @@
       edit.type = 'button';
       edit.className = 'admin-button admin-button--quiet';
       edit.prepend(window.SportBookingIcons.createIcon('edit', 'w-4 h-4'));
-      edit.disabled = true;
-      edit.setAttribute('aria-disabled', 'true');
-      edit.title = 'Chưa thể chỉnh sửa / xóa được';
-      edit.setAttribute('aria-label', 'Chưa thể chỉnh sửa / xóa được');
+      edit.setAttribute('aria-label', `Sửa cơ sở ${facility.name}`);
+      edit.addEventListener('click', () => openFacilityDialog(facility.id));
       actions.append(edit);
       const remove = node('button', 'Xóa');
       remove.type = 'button';
       remove.className = 'admin-button admin-button--danger';
       remove.prepend(window.SportBookingIcons.createIcon('delete', 'w-4 h-4'));
-      remove.disabled = true;
-      remove.setAttribute('aria-disabled', 'true');
-      remove.title = 'Chưa thể chỉnh sửa / xóa được';
-      remove.setAttribute('aria-label', 'Chưa thể chỉnh sửa / xóa được');
+      remove.setAttribute('aria-label', `Xóa cơ sở ${facility.name}`);
+      remove.addEventListener('click', () => deleteFacility(facility));
       actions.append(remove);
       row.append(actions);
       return row;
@@ -326,19 +322,15 @@
       edit.type = 'button';
       edit.className = 'inline-flex items-center gap-2 rounded-lg bg-surface-container px-3 py-2 text-on-surface hover:bg-surface-container-high';
       edit.prepend(window.SportBookingIcons.createIcon('edit', 'w-4 h-4'));
-      edit.disabled = true;
-      edit.setAttribute('aria-disabled', 'true');
-      edit.title = 'Chưa thể chỉnh sửa / xóa được';
-      edit.setAttribute('aria-label', 'Chưa thể chỉnh sửa / xóa được');
+      edit.setAttribute('aria-label', `Sửa cơ sở ${facility.name}`);
+      edit.addEventListener('click', () => openFacilityDialog(facility.id));
       actions.append(edit);
       const remove = node('button', 'Xóa');
       remove.type = 'button';
       remove.className = 'inline-flex items-center gap-2 rounded-lg border border-error/30 bg-error-container px-3 py-2 text-error hover:bg-error-container/80';
       remove.prepend(window.SportBookingIcons.createIcon('delete', 'w-4 h-4'));
-      remove.disabled = true;
-      remove.setAttribute('aria-disabled', 'true');
-      remove.title = 'Chưa thể chỉnh sửa / xóa được';
-      remove.setAttribute('aria-label', 'Chưa thể chỉnh sửa / xóa được');
+      remove.setAttribute('aria-label', `Xóa cơ sở ${facility.name}`);
+      remove.addEventListener('click', () => deleteFacility(facility));
       actions.append(remove);
       row.append(actions);
       return row;
@@ -463,7 +455,16 @@
       edit.type = 'button';
       edit.className = 'admin-button admin-button--quiet';
       edit.addEventListener('click', () => fillCourtForm(court));
-      row.append(details, edit);
+      edit.setAttribute('aria-label', `Sửa sân ${court.name}`);
+      const remove = node('button', 'Xóa');
+      remove.type = 'button';
+      remove.className = 'admin-button admin-button--danger';
+      remove.setAttribute('aria-label', `Xóa sân ${court.name}`);
+      remove.addEventListener('click', () => deleteCourt(court));
+      const actions = node('div');
+      actions.className = 'admin-facility-form__actions';
+      actions.append(edit, remove);
+      row.append(details, actions);
       return row;
     });
     if (!rows.length) rows.push(node('p', 'Cơ sở chưa có sân.'));
@@ -565,7 +566,7 @@
       document.getElementById('firstCourtPeakPrice').value = '';
       el.drawerBackdrop.hidden = false;
       document.querySelector('[data-facility-field="name"]').focus();
-      return;
+      return true;
     }
     try {
       const result = await api.getAdminFacility(id);
@@ -575,8 +576,10 @@
       renderCourts(result.courts);
       el.drawerBackdrop.hidden = false;
       document.querySelector('[data-facility-field="name"]').focus();
+      return true;
     } catch (error) {
       el.status.textContent = error.message || 'Không thể tải thông tin cơ sở.';
+      return false;
     }
   }
 
@@ -644,8 +647,7 @@
     });
   }
 
-  function confirmFacilityDeletion(facility) {
-    const model = facilityState.buildFacilityDeleteConfirmation(facility);
+  function confirmDeletion(model) {
     return new Promise((resolve) => {
       const previousFocus = document.activeElement;
       const modal = document.createElement('div');
@@ -705,6 +707,19 @@
     });
   }
 
+  function confirmFacilityDeletion(facility) {
+    return confirmDeletion(facilityState.buildFacilityDeleteConfirmation(facility));
+  }
+
+  function confirmCourtDeletion(court) {
+    return confirmDeletion({
+      title: `Xóa sân ${court.name}?`,
+      description: 'Sân có lịch sử đặt sẽ không thể xóa. Hành động này không thể hoàn tác.',
+      keep_label: 'Giữ lại',
+      confirm_label: 'Xóa sân'
+    });
+  }
+
   function showFacilityMutationBanner(message, isError = false) {
     el.banner.textContent = message;
     el.banner.dataset.kind = isError ? 'error' : 'success';
@@ -734,6 +749,27 @@
       return false;
     } finally {
       facilityStatusUpdates -= 1;
+    }
+  }
+
+  async function deleteCourt(court) {
+    if (pending || !currentFacility || !await confirmCourtDeletion(court)) return false;
+    pending = true;
+    try {
+      await api.deleteAdminCourt(court.id, {
+        expected_updated_at: court.updated_at
+      });
+      const refreshed = await openFacilityDialog(currentFacility.id);
+      el.status.textContent = refreshed
+        ? `Đã xóa sân ${court.name}`
+        : `Đã xóa sân ${court.name}, nhưng không thể tải lại danh sách sân.`;
+      polling?.refreshNow();
+      return true;
+    } catch (error) {
+      el.status.textContent = error.message || 'Không thể xóa sân.';
+      return false;
+    } finally {
+      pending = false;
     }
   }
 
@@ -883,6 +919,7 @@
       values.is_active = document.getElementById('courtIsActive').checked;
       const normalized = facilityState.normalizeCourtForm(values);
       const id = el.courtForm.dataset.courtId;
+      const courtName = normalized.name;
       if (id && String(normalized.is_active) !== el.courtForm.dataset.isActive
           && !await confirmStatusChange({
             resource: 'sân',
@@ -895,6 +932,7 @@
         return;
       }
       pending = true;
+      const updating = Boolean(id);
       if (id) {
         await api.updateAdminCourt(id, {
           ...normalized,
@@ -903,7 +941,10 @@
       } else {
         await api.createAdminCourt({ ...normalized, facility_id: currentFacility.id });
       }
-      await openFacilityDialog(currentFacility.id);
+      const refreshed = await openFacilityDialog(currentFacility.id);
+      el.status.textContent = refreshed
+        ? `${updating ? 'Đã cập nhật' : 'Đã thêm'} sân ${courtName}`
+        : `${updating ? 'Đã cập nhật' : 'Đã thêm'} sân ${courtName}, nhưng không thể tải lại danh sách sân.`;
       polling?.refreshNow();
     } catch (error) {
       el.courtError.textContent = error.message || 'Không thể lưu sân.';

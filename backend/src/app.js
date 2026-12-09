@@ -1,5 +1,6 @@
 'use strict';
 
+const crypto = require('node:crypto');
 const express = require('express');
 const compression = require('compression');
 const path = require('node:path');
@@ -34,6 +35,7 @@ const { createSessionService } = require('./auth/session.service');
 const createSessionRepository = require('./auth/repositories/session.repository');
 const createUserRepository = require('./auth/repositories/user.repository');
 const healthRouter = require('./routes/health.routes');
+const { logDatabaseError } = require('./config/database-error-logger');
 const STATIC_CACHEABLE_EXTENSIONS = new Set([
   '.css', '.ico', '.jpeg', '.jpg', '.js', '.png', '.svg', '.webp', '.woff', '.woff2'
 ]);
@@ -42,7 +44,25 @@ function sendError(response, status, code, message, details = {}) {
   response.status(status).json({ error: { code, message, details } });
 }
 
-function createApp({ pool, env = process.env } = {}) {
+function databaseErrorContext(request) {
+  const pathParts = request.path.split('/').filter(Boolean);
+  const moduleName = pathParts[0] === 'api' && pathParts[1] === 'v1'
+    ? pathParts[2] || 'api'
+    : 'http';
+  const routePath = typeof request.route?.path === 'string'
+    ? request.route.path
+    : 'unmatched';
+  const routeModule = routePath.split('/').filter(Boolean)[0];
+
+  return {
+    module: moduleName === 'admin' && routeModule
+      ? `admin/${routeModule}`
+      : moduleName,
+    operation: `${request.method} ${routePath}`
+  };
+}
+
+function createApp({ pool, env = process.env, logger = console } = {}) {
   if (!pool || typeof pool.execute !== 'function') {
     throw new TypeError('A MySQL-compatible pool is required.');
   }
@@ -76,6 +96,11 @@ function createApp({ pool, env = process.env } = {}) {
   const app = express();
 
   app.disable('x-powered-by');
+  app.use((request, response, next) => {
+    request.requestId = crypto.randomUUID();
+    response.set('X-Request-Id', request.requestId);
+    next();
+  });
   app.use(express.json({ limit: '16kb' }));
   app.use((request, response, next) => {
     response.locals.sessionCookieSecure = secureCookie || request.secure === true;
@@ -152,8 +177,13 @@ function createApp({ pool, env = process.env } = {}) {
         error.details || {}
       );
     }
-    if (env.APP_ENV === 'development') {
-      console.error(error.stack || error);
+    const loggedDatabaseError = logDatabaseError(error, {
+      ...databaseErrorContext(request),
+      requestId: request.requestId,
+      logger
+    });
+    if (!loggedDatabaseError && env.APP_ENV === 'development') {
+      logger.error(error.stack || error);
     }
     return sendError(
       response,
