@@ -39,3 +39,23 @@ test('bucket labels and tooltips format time in Vietnam local time', () => {
   assert.match(dashboardState.formatBucketTooltip(bucket, 'hour'),
     /Thứ Ba 10\/11\/2026 00:00: 1\.115\.000 đ, 4 đơn/);
 });
+
+test('matchmaking overdue warning is hidden at zero and amber with a count above zero', () => {
+  const normal = dashboardState.getMatchOverdueViewModel(0);
+  assert.equal(normal.hidden, true);
+  assert.equal(normal.message, '');
+
+  const warning = dashboardState.getMatchOverdueViewModel(2);
+  assert.equal(warning.hidden, false);
+  assert.equal(
+    warning.message,
+    'Có 2 yêu cầu tìm đối quá hạn chưa được hệ thống xử lý. Hãy kiểm tra tác vụ nền.'
+  );
+  assert.match(warning.containerClass, /border-amber-200 bg-amber-50/);
+  assert.match(warning.labelClass, /text-amber-900/);
+});
+
+test('matchmaking overdue warning rejects invalid metric values', () => {
+  assert.throws(() => dashboardState.getMatchOverdueViewModel(-1), RangeError);
+  assert.throws(() => dashboardState.getMatchOverdueViewModel(Number.NaN), RangeError);
+});

@@ -5,6 +5,10 @@ const express = require('express');
 function createProfileRouter({ profileService, requireAuth }) {
   const router = express.Router();
 
+  router.get('/me', requireAuth, (request, response) => {
+    response.json({ user: request.auth.user });
+  });
+
   router.patch('/me', requireAuth, async (request, response) => {
     const user = await profileService.updateProfile(request.auth.user.id, request.body);
     response.json({ user });

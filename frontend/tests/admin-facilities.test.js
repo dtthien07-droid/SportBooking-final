@@ -195,7 +195,7 @@ test('court form accepts supported sports and integer prices only', () => {
 test('facility page uses the shared admin shell and builds API data with DOM methods', () => {
   assert.match(html, /\/admin\/admin-shell\.js/);
   assert.match(html, /data-admin-sidebar/);
-  assert.match(page, /mountAdminShell\(\{ active: 'facilities' \}\)/);
+  assert.match(page, /mountAdminShell\(\{ active: initialView \}\)/);
   assert.doesNotMatch(page, /\.innerHTML\b/);
   assert.match(page, /polling\?\.refreshNow\(\)/);
   assert.match(page, /courts: \[firstCourt\]/);
@@ -242,7 +242,11 @@ test('facility summary, table order, statuses, and row actions use live admin da
   assert.match(page, /SportBookingIcons\.createIcon\('delete'/);
   assert.match(page, /expected_updated_at: facility\.updated_at/);
   assert.match(page, /function confirmStatusChange/);
-  assert.doesNotMatch(page, /window\.confirm/);
+  const statusConfirmation = page.slice(
+    page.indexOf('function confirmStatusChange'),
+    page.indexOf('function confirmDeletion')
+  );
+  assert.doesNotMatch(statusConfirmation, /window\.confirm/);
   assert.match(page, /expected_updated_at: facility\.updated_at/);
   assert.match(page, /Đã tạm khóa/);
   assert.match(page, /Đã mở lại/);

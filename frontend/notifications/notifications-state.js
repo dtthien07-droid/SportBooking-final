@@ -205,6 +205,14 @@
   }
 
   function getNotificationAction(notification, from) {
+    if (notification.resource_type === 'MATCH_REQUEST'
+        && /^[1-9]\d*$/.test(String(notification.resource_id || ''))) {
+      const query = new URLSearchParams({
+        request_id: String(notification.resource_id),
+        from
+      });
+      return { href: `/ghep-doi-thanh-cong.html?${query}`, label: 'Xem kết quả ghép đối' };
+    }
     const bookingTarget = getBookingTarget(notification, from);
     if (!bookingTarget) return null;
     const text = normalizeNotificationText(notification.title);

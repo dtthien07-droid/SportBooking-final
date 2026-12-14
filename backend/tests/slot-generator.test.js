@@ -80,9 +80,9 @@ test('slot generator logs its effective date window and inserted count, includin
     now: new Date('2026-11-08T05:00:00.000Z'),
     logger
   });
-  assert.equal(summary.slotsInserted, 16);
+  assert.equal(summary.slotsInserted, 15);
   assert.match(messages[0], /Started: days=16, dates=2026-11-08\.\.2026-11-23/);
-  assert.match(messages[1], /Finished: days=16, dates=2026-11-08\.\.2026-11-23, courts=1, slots_added=16/);
+  assert.match(messages[1], /Finished: days=16, dates=2026-11-08\.\.2026-11-23, courts=1, slots_added=15/);
 
   const databaseError = Object.assign(
     new Error('database failure with private SQL parameters'),

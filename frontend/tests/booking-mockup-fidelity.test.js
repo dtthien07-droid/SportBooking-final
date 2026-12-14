@@ -48,6 +48,19 @@ for (const { mockup, output } of pages) {
     const intentionallyRemoved = new Set([['material', '-symbols-outlined'].join('')]);
     if (path.basename(output) === 'chi-tiet-don-dat-san.html') {
       intentionallyRemoved.add('text-outline-variant');
+      // Static matchmaking mockup classes were replaced by status-driven controls.
+      [
+        'hover:bg-gray-100', 'sm:items-center', 'bg-orange-100', 'text-slate-500',
+        'bg-emerald-50', 'border-emerald-200', 'p-3.5', 'bg-orange-50/80',
+        'border-orange-200', 'text-orange-950', 'bg-secondary/15', 'text-orange-900',
+        'text-orange-800', 'py-1.5', 'sm:self-auto', 'sm:w-auto', 'hover:bg-red-50',
+        'text-[17px]', 'border-2', 'border-primary', 'text-slate-900', 'py-0.2',
+        'bg-pink-100', 'text-pink-700', 'text-slate-600', 'items-stretch',
+        'text-slate-700', 'hover:bg-emerald-100', 'text-[15px]', 'bg-blue-50',
+        'hover:bg-blue-100', 'border-blue-200', 'text-emerald-900', 'bg-amber-50/70',
+        'border-amber-200', 'bg-amber-100', 'text-amber-800', 'text-amber-950',
+        'hover:bg-orange-600'
+      ].forEach((name) => intentionallyRemoved.add(name));
       [
         'bg-secondary-fixed/50',
         'border-secondary-fixed',
@@ -74,12 +87,22 @@ for (const { mockup, output } of pages) {
     assert.ok(scripts.some((attributes) => /cdn\.tailwindcss\.com/i.test(attributes)));
     assert.ok(scripts.some((attributes) => /id=["']tailwind-config["']/i.test(attributes)));
     assert.ok(scripts.every((attributes) =>
-      /(?:cdn\.tailwindcss\.com|id=["']tailwind-config["']|src=["']\/(?:assets|booking|shared)\/[^"']+\.js["'])/i
+      /(?:cdn\.tailwindcss\.com|id=["']tailwind-config["']|src=["']\/(?:assets|booking|matchmaking|shared|reviews)\/[^"']+\.js["'])/i
         .test(attributes)
     ));
     assert.doesNotMatch(html, /firebase|realtime-sync|auth\.js|notification-header/i);
   });
 }
+
+test('booking detail has working matchmaking state and owner actions', () => {
+  const html = fs.readFileSync(path.join(root, 'frontend', 'chi-tiet-don-dat-san.html'), 'utf8');
+  assert.match(html, /id="btnMatchOpen"/);
+  assert.match(html, /id="btnMatchRelax"/);
+  assert.match(html, /id="btnMatchCancel"/);
+  assert.match(html, /id="matchStateWaiting"/);
+  assert.match(html, /id="matchStateMatched"/);
+  assert.match(html, /id="matchStateCancelled"/);
+});
 
 test('profile page retains the mockup layout classes for supported blocks', () => {
   const sourceClasses = classNames(fs.readFileSync(profilePage.mockup, 'utf8'));

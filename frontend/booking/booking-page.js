@@ -47,6 +47,7 @@
     modeCriteria: document.getElementById('modeCriteria'),
     randomInfo: document.getElementById('randomSearchInfo'),
     criteria: document.getElementById('criteriaOptions'),
+    autoRelax: document.getElementById('autoRelaxToggle'),
     matchMessage: document.getElementById('matchMessage'),
     matchMessageCount: document.getElementById('matchMessageCount'),
     continueOld: document.getElementById('continueOldBooking'),
@@ -284,16 +285,72 @@
     elements.modeCriteria.classList.toggle('shadow-sm', criteria);
     elements.randomInfo.classList.toggle('hidden', criteria);
     elements.criteria.classList.toggle('hidden', !criteria);
+    updateMatchCriteria();
+  }
+
+  function updateMatchCriteria() {
+    const sport = String(state.court?.sport_type || '').toUpperCase();
+    const football = sport === 'FOOTBALL_MINI';
+    const formatCriterion = document.getElementById('matchFormatCriterion');
+    if (formatCriterion) {
+      formatCriterion.hidden = !['BADMINTON', 'PICKLEBALL'].includes(sport);
+    }
+
+    const skillCriterion = document.querySelector('[data-match-criterion="skill"]');
+    if (skillCriterion) {
+      skillCriterion.dataset.matchCriterionLabel = football
+        ? 'Trình độ đội'
+        : 'Trình độ kỹ năng thi đấu';
+    }
+    const genderCriterion = document.querySelector('[data-match-criterion="gender"]');
+    if (genderCriterion) {
+      genderCriterion.dataset.matchCriterionLabel = football
+        ? 'Đội đối thủ'
+        : 'Giới tính mong muốn';
+    }
+
+    const skillDescriptions = football
+      ? {
+        BEGINNER: 'Đội có dưới 6 tháng kinh nghiệm, ưu tiên rèn luyện sức bền.',
+        INTERMEDIATE: 'Đội có 1 - 3 năm kinh nghiệm, nắm chắc kỹ thuật, phối hợp nhịp nhàng.',
+        GOOD: 'Đội có trên 3 năm kinh nghiệm, chiến thuật linh hoạt, phong trào tốt.'
+      }
+      : {
+        BEGINNER: 'Dưới 6 tháng kinh nghiệm, rèn luyện sức bền.',
+        INTERMEDIATE: '1 - 3 năm, nắm chắc kỹ thuật, phối hợp nhịp nhàng.',
+        GOOD: 'Trên 3 năm, chiến thuật linh hoạt, phong trào tốt.'
+      };
+    document.querySelectorAll('[data-match-skill-description]').forEach((description) => {
+      description.textContent = skillDescriptions[description.dataset.matchSkillDescription];
+    });
+
+    let number = 1;
+    document.querySelectorAll('#criteriaOptions [data-match-criterion]').forEach((criterion) => {
+      if (criterion.hidden) return;
+      const title = criterion.querySelector('[data-match-criterion-title]');
+      if (!title) return;
+      title.textContent = `${number}. ${criterion.dataset.matchCriterionLabel}`;
+      number += 1;
+    });
   }
 
   function setMatchAvailability(firstSlot) {
     const start = new Date(`${state.serviceDate}T${formatTime(firstSlot.starts_at)}:00+07:00`).getTime();
-    state.matchTooLate = start - Date.now() < 30 * 60 * 1000;
+    const leadMinutes = Number(window.SportBookingConfig?.minLeadMinutes);
+    state.matchTooLate = !Number.isFinite(leadMinutes)
+      || start - Date.now() < leadMinutes * 60 * 1000;
     elements.matchToggle.disabled = state.matchTooLate;
     elements.matchReason.hidden = !state.matchTooLate;
     elements.matchReason.textContent = state.matchTooLate
-      ? 'Không thể tìm đối vì khung giờ đầu bắt đầu trong vòng 30 phút.'
+      ? (Number.isFinite(leadMinutes)
+        ? `Chỉ bật tìm đối khi còn ít nhất ${window.SportBookingFormat.formatMatchLeadMinutes(leadMinutes)} trước giờ đá.`
+        : 'Không thể tải cấu hình tìm đối. Vui lòng tải lại trang.')
       : '';
+    document.querySelectorAll('[data-match-lead-text]').forEach((element) => {
+      element.textContent = Number.isFinite(leadMinutes)
+        ? `Chỉ bật tìm đối khi còn ít nhất ${window.SportBookingFormat.formatMatchLeadMinutes(leadMinutes)} trước giờ đá.`
+        : 'Không thể tải cấu hình tìm đối. Vui lòng tải lại trang.';
+    });
   }
 
   function buildMatchPreference() {
@@ -303,6 +360,7 @@
     if (criteria) {
       preference.gender = document.querySelector('input[name="match_gender"]:checked')?.value || 'ANY';
       preference.skill = document.querySelector('input[name="match_skill"]:checked')?.value || 'INTERMEDIATE';
+      preference.auto_relax = elements.autoRelax.checked;
     }
     if (['BADMINTON', 'PICKLEBALL'].includes(String(state.court?.sport_type).toUpperCase())) {
       preference.format = document.querySelector('input[name="match_format"]:checked')?.value || 'SINGLES';
@@ -322,6 +380,7 @@
     if (gender) gender.checked = true;
     if (skill) skill.checked = true;
     if (format) format.checked = true;
+    elements.autoRelax.checked = Boolean(preference.auto_relax);
     elements.matchMessage.value = preference.message || '';
     elements.matchMessageCount.textContent = `${elements.matchMessage.value.length}/1000 ký tự`;
   }
@@ -469,10 +528,6 @@
       state.facility || {}
     );
     renderPaymentAmounts(booking);
-    const formatGrid = document.querySelector('.format-card')?.closest('.grid');
-    if (formatGrid && state.court) {
-      formatGrid.parentElement.hidden = !['BADMINTON', 'PICKLEBALL'].includes(String(state.court.sport_type).toUpperCase());
-    }
     restoreMatchPreference(booking.match_preference);
     elements.bookingCode.textContent = window.SportBookingFormat.formatBookingCode(booking.booking_code);
     elements.bookingCode.hidden = !booking.booking_code;
@@ -497,6 +552,7 @@
   }
 
   async function loadSelection() {
+    await window.SportBookingHeaderReady;
     elements.loading.hidden = false;
     elements.error.hidden = true;
     if (!state.facilityId || !state.courtId || !state.serviceDate || state.slotIds.length === 0) {
@@ -544,8 +600,6 @@
       renderSummary(state.facility.name, court.name, state.serviceDate, orderedSlots, state.facility);
       elements.matchMessageCount.textContent = '0/1000 ký tự';
       setMatchAvailability(orderedSlots[0]);
-      const formatGrid = document.querySelector('.format-card')?.closest('.grid');
-      if (formatGrid) formatGrid.parentElement.hidden = !['BADMINTON', 'PICKLEBALL'].includes(String(court.sport_type).toUpperCase());
       updateMatchMode();
       elements.matchToggle.checked = false;
       updateReturnLinks();

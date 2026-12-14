@@ -4,12 +4,15 @@
   const state = window.SportBookingAdminState;
   const shell = window.SportBookingAdminShell;
   const api = window.SportBookingAdminApi;
+  const reviewsApi = window.SportBookingReviewsApi;
   const exportDownload = window.SportBookingExportDownload;
   const facilityState = window.SportBookingAdminFacilitiesState;
-  if (!state || !shell || !api || !exportDownload || !facilityState) {
+  const requestedView = new URLSearchParams(window.location.search).get('view');
+  const initialView = requestedView === 'reviews' ? 'reviews' : 'facilities';
+  if (!state || !shell || !api || !reviewsApi || !exportDownload || !facilityState) {
     throw new Error('Thiếu cấu hình trang cơ sở và sân.');
   }
-  shell.mountAdminShell({ active: 'facilities' });
+  shell.mountAdminShell({ active: initialView });
   const el = {
     guard: document.getElementById('adminGuard'),
     guardMessage: document.getElementById('adminGuardMessage'),
@@ -45,7 +48,22 @@
     courtForm: document.getElementById('courtForm'),
     courtFormTitle: document.getElementById('courtFormTitle'),
     courtError: document.getElementById('courtFormError'),
-    cancelCourt: document.getElementById('cancelCourtEdit')
+    cancelCourt: document.getElementById('cancelCourtEdit'),
+    views: [...document.querySelectorAll('[data-admin-view]')],
+    sidebar: document.querySelector('[data-admin-sidebar]'),
+    reviewFacilityCourt: document.getElementById('reviewFacilityCourtFilter'),
+    reviewRating: document.getElementById('reviewRatingFilter'),
+    reviewStatus: document.getElementById('reviewStatusFilter'),
+    reviewRefresh: document.getElementById('reviewAdminRefresh'),
+    reviewMessage: document.getElementById('reviewAdminMessage'),
+    reviewFacilityMessage: document.getElementById('reviewFacilityMessage'),
+    reviewRows: document.getElementById('reviewAdminRows'),
+    reviewPrevious: document.getElementById('reviewAdminPrevious'),
+    reviewNext: document.getElementById('reviewAdminNext'),
+    reviewPageLabel: document.getElementById('reviewAdminPageLabel'),
+    reviewStatsTotal: document.getElementById('reviewStatsTotal'),
+    reviewStatsAverage: document.getElementById('reviewStatsAverage'),
+    reviewStatsStatus: document.getElementById('reviewStatsStatus')
   };
   const facilityFields = {
     name: 'facilityName',
@@ -88,11 +106,262 @@
   let requestId = 0;
   let pending = false;
   let facilityStatusUpdates = 0;
+  let reviewFacilitiesRequestId = 0;
+  let reviewListRequestId = 0;
+  let reviewPage = 1;
+  let reviewTotalPages = 1;
+  let adminView = initialView;
+  for (const section of el.views) {
+    section.hidden = section.dataset.adminView !== initialView;
+  }
 
   function node(tag, text = '') {
     const element = document.createElement(tag);
     element.textContent = text;
     return element;
+  }
+
+  function setAdminView(view, { updateUrl = true } = {}) {
+    adminView = view === 'reviews' ? 'reviews' : 'facilities';
+    for (const section of el.views) {
+      section.hidden = section.dataset.adminView !== adminView;
+    }
+    shell.setActiveAdminNav(adminView);
+    if (updateUrl) {
+      const url = new URL(window.location.href);
+      if (adminView === 'reviews') url.searchParams.set('view', 'reviews');
+      else url.searchParams.delete('view');
+      window.history.pushState(
+        window.history.state,
+        '',
+        `${url.pathname}${url.search}${url.hash}`
+      );
+    }
+    if (adminView === 'reviews') {
+      loadReviewFacilities();
+      loadReviews();
+    } else {
+      polling?.refreshNow();
+    }
+  }
+
+  function redirectForReviewStatus(error) {
+    if (error.status === 401) {
+      window.location.replace('/dang-nhap.html');
+      return true;
+    }
+    if (error.status === 403) {
+      window.location.replace(state.USER_HOME);
+      return true;
+    }
+    return false;
+  }
+
+  async function loadReviewFacilities() {
+    const requestId = ++reviewFacilitiesRequestId;
+    const selectedCourtId = el.reviewFacilityCourt.value;
+    el.reviewFacilityMessage.textContent = 'Đang tải danh sách sân...';
+    el.reviewFacilityCourt.disabled = true;
+    try {
+      const firstPage = await api.listAdminFacilities({ page: 1, page_size: 50 });
+      if (!Array.isArray(firstPage.facilities) || !firstPage.pagination) {
+        throw new Error('Danh sách cơ sở không hợp lệ.');
+      }
+      const pageCount = Math.max(1, Number(firstPage.pagination.total_pages) || 1);
+      const facilities = [...firstPage.facilities];
+      for (let page = 2; page <= pageCount; page += 1) {
+        const result = await api.listAdminFacilities({ page, page_size: 50 });
+        if (!Array.isArray(result.facilities) || !result.pagination) {
+          throw new Error('Danh sách cơ sở không hợp lệ.');
+        }
+        facilities.push(...result.facilities);
+      }
+      const facilitiesWithCourts = await Promise.all(facilities.map(async (facility) => {
+        const result = await api.getAdminFacility(facility.id);
+        if (!result.facility || !Array.isArray(result.courts)) {
+          throw new Error(`Danh sách sân của ${facility.name} không hợp lệ.`);
+        }
+        return { facility: result.facility, courts: result.courts };
+      }));
+      if (requestId !== reviewFacilitiesRequestId) return;
+      const courtsById = new Map();
+      for (const { facility, courts } of facilitiesWithCourts) {
+        for (const court of courts) {
+          const id = String(court.id);
+          if (!/^[1-9]\d*$/.test(id)) {
+            throw new Error(`Mã sân không hợp lệ tại cơ sở ${facility.name}.`);
+          }
+          if (!courtsById.has(id)) {
+            courtsById.set(id, {
+              id,
+              name: court.name,
+              isActive: Boolean(court.is_active) && Boolean(facility.is_active)
+            });
+          }
+        }
+      }
+      const options = [new Option('Tất cả cơ sở', '')];
+      const courts = [...courtsById.values()].sort((first, second) =>
+        first.name.localeCompare(second.name, 'vi') || first.id.localeCompare(second.id)
+      );
+      for (const court of courts) {
+        const label = court.isActive ? court.name : `${court.name} (Tạm khóa)`;
+        options.push(new Option(label, court.id));
+      }
+      el.reviewFacilityCourt.replaceChildren(...options);
+      const selectedCourtExists = selectedCourtId === '' || courtsById.has(selectedCourtId);
+      el.reviewFacilityCourt.value = selectedCourtExists ? selectedCourtId : '';
+      el.reviewFacilityCourt.disabled = false;
+      el.reviewFacilityMessage.textContent = '';
+      if (!selectedCourtExists) {
+        reviewPage = 1;
+        if (adminView === 'reviews') loadReviews();
+      }
+    } catch (error) {
+      if (requestId !== reviewFacilitiesRequestId) return;
+      if (!redirectForReviewStatus(error)) {
+        el.reviewFacilityCourt.disabled = true;
+        el.reviewFacilityMessage.textContent = error.message || 'Không thể tải danh sách sân.';
+      }
+    }
+  }
+
+  function getReviewLocationFilters() {
+    const value = el.reviewFacilityCourt.value;
+    if (value === '') return {};
+    if (!/^[1-9]\d*$/.test(value)) throw new Error('Lựa chọn sân không hợp lệ.');
+    return { court_id: value };
+  }
+
+  function appendReviewCell(row, text, className = '') {
+    const cell = node('td', text);
+    cell.className = `py-3 px-space-md align-top ${className}`.trim();
+    row.append(cell);
+    return cell;
+  }
+
+  function formatReviewDate(value) {
+    const date = new Date(value);
+    if (!Number.isFinite(date.getTime())) return '—';
+    return new Intl.DateTimeFormat('vi-VN', {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+      timeZone: 'Asia/Ho_Chi_Minh'
+    }).format(date);
+  }
+
+  function renderReviewStats(reviews, total) {
+    const visible = reviews.filter((review) => review.status !== 'HIDDEN').length;
+    const hidden = reviews.length - visible;
+    const average = reviews.length
+      ? reviews.reduce((sum, review) => sum + Number(review.rating), 0) / reviews.length
+      : null;
+    el.reviewStatsTotal.textContent = Number.isFinite(total)
+      ? new Intl.NumberFormat('vi-VN').format(total)
+      : '—';
+    el.reviewStatsAverage.textContent = average === null ? '—' : `${average.toFixed(1)}/5`;
+    el.reviewStatsStatus.textContent = total === null ? '—' : `${visible} · ${hidden}`;
+  }
+
+  function createReviewRowsMessage(message) {
+    const row = document.createElement('tr');
+    const cell = node('td', message);
+    cell.colSpan = 8;
+    cell.className = 'py-8 px-space-md text-center text-on-surface-variant';
+    row.append(cell);
+    return row;
+  }
+
+  function renderReviewRowsMessage(message) {
+    el.reviewRows.replaceChildren(createReviewRowsMessage(message));
+  }
+
+  function renderAdminReviews(reviews) {
+    const rows = reviews.map((review) => {
+      const row = document.createElement('tr');
+      row.className = 'hover:bg-surface-container-low transition-colors';
+      appendReviewCell(row, review.facility_name || '—');
+      appendReviewCell(row, review.court_name || '—', 'font-semibold text-on-surface');
+      appendReviewCell(row, `${Number(review.rating)}/5`, 'whitespace-nowrap');
+      appendReviewCell(row, review.comment || 'Không có nhận xét', 'max-w-[360px] whitespace-pre-wrap break-words');
+      appendReviewCell(row, formatReviewDate(review.created_at), 'whitespace-nowrap');
+      appendReviewCell(
+        row,
+        review.is_anonymous ? 'Người chơi ẩn danh' : review.reviewer_name || 'Người dùng'
+      );
+      appendReviewCell(row, review.status === 'HIDDEN' ? 'Đã ẩn' : 'Đang hiển thị');
+
+      const actions = document.createElement('td');
+      actions.className = 'py-3 px-space-md text-right align-top';
+      const hideButton = node('button', review.status === 'HIDDEN' ? 'Đã ẩn' : 'Ẩn đánh giá');
+      hideButton.type = 'button';
+      hideButton.className = 'rounded-lg border border-error/30 px-3 py-2 font-label-sm text-label-sm text-error disabled:opacity-50';
+      hideButton.disabled = review.status === 'HIDDEN';
+      hideButton.setAttribute(
+        'aria-label',
+        review.status === 'HIDDEN' ? 'Đánh giá đã ẩn' : `Ẩn đánh giá ${review.court_name || ''}`
+      );
+      hideButton.addEventListener('click', async () => {
+        if (!window.confirm('Xác nhận ẩn đánh giá này?')) return;
+        hideButton.disabled = true;
+        try {
+          await reviewsApi.hide(review.id);
+          await loadReviews();
+        } catch (error) {
+          if (!redirectForReviewStatus(error)) {
+            el.reviewMessage.textContent = error.message || 'Không thể ẩn đánh giá.';
+          }
+          hideButton.disabled = false;
+        }
+      });
+      actions.append(hideButton);
+      row.append(actions);
+      return row;
+    });
+    if (rows.length === 0) {
+      renderReviewRowsMessage('Chưa có đánh giá phù hợp.');
+      return;
+    }
+    el.reviewRows.replaceChildren(...rows);
+  }
+
+  async function loadReviews() {
+    const requestId = ++reviewListRequestId;
+    el.reviewMessage.textContent = 'Đang tải đánh giá...';
+    renderReviewStats([], null);
+    renderReviewRowsMessage('Đang tải danh sách đánh giá...');
+    try {
+      const data = await reviewsApi.listAdmin({
+        ...getReviewLocationFilters(),
+        rating: el.reviewRating.value,
+        status: el.reviewStatus.value,
+        page: reviewPage,
+        limit: 10
+      });
+      if (requestId !== reviewListRequestId) return;
+      if (!Array.isArray(data.reviews) || !data.pagination) {
+        throw new Error('Dữ liệu đánh giá không hợp lệ.');
+      }
+      reviewTotalPages = Math.max(1, Number(data.pagination.totalPages) || 1);
+      if (reviewPage > reviewTotalPages) {
+        reviewPage = reviewTotalPages;
+        await loadReviews();
+        return;
+      }
+      renderAdminReviews(data.reviews);
+      renderReviewStats(data.reviews, Number(data.pagination.total));
+      el.reviewPrevious.disabled = reviewPage <= 1;
+      el.reviewNext.disabled = reviewPage >= reviewTotalPages;
+      el.reviewPageLabel.textContent = `Trang ${reviewPage}/${reviewTotalPages}`;
+      el.reviewMessage.textContent = `${Number(data.pagination.total) || 0} đánh giá`;
+    } catch (error) {
+      if (requestId !== reviewListRequestId) return;
+      if (!redirectForReviewStatus(error)) {
+        const message = error.message || 'Không thể tải danh sách đánh giá.';
+        el.reviewMessage.textContent = message;
+        renderReviewRowsMessage(message);
+      }
+    }
   }
 
   const initialFacilityRow = document.createElement('tr');
@@ -1073,15 +1342,55 @@
     if (event.key === 'Escape' && !el.drawerBackdrop.hidden) closeDialog();
   });
   el.guardRetry.addEventListener('click', initialize);
+  el.sidebar.addEventListener('click', (event) => {
+    const link = event.target.closest('a[data-admin-nav]');
+    if (!link || !['facilities', 'reviews'].includes(link.dataset.adminNav)
+        || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    setAdminView(link.dataset.adminNav === 'reviews' ? 'reviews' : 'facilities');
+  });
+  window.addEventListener('popstate', () => {
+    const view = new URLSearchParams(window.location.search).get('view') === 'reviews'
+      ? 'reviews'
+      : 'facilities';
+    setAdminView(view, { updateUrl: false });
+  });
+  el.reviewFacilityCourt.addEventListener('change', () => {
+    reviewPage = 1;
+    loadReviews();
+  });
+  for (const filter of [el.reviewRating, el.reviewStatus]) {
+    filter.addEventListener('change', () => {
+      reviewPage = 1;
+      loadReviews();
+    });
+  }
+  el.reviewRefresh.addEventListener('click', loadReviews);
+  el.reviewPrevious.addEventListener('click', () => {
+    if (reviewPage <= 1) return;
+    reviewPage -= 1;
+    loadReviews();
+  });
+  el.reviewNext.addEventListener('click', () => {
+    if (reviewPage >= reviewTotalPages) return;
+    reviewPage += 1;
+    loadReviews();
+  });
   window.addEventListener('admin-data-changed', () => {
     if (facilityStatusUpdates === 0) polling?.refreshNow();
+    if (adminView === 'reviews') loadReviewFacilities();
   });
   window.addEventListener('pagehide', () => polling?.stop(), { once: true });
 
   async function initialize() {
     if (!await authorize()) return;
     await loadFacilities();
+    if (adminView === 'reviews') {
+      await loadReviewFacilities();
+      await loadReviews();
+    }
     polling = shell.startPolling(async ({ signal }) => {
+      if (adminView !== 'facilities') return;
       api.setPollingSignal(signal);
       try {
         await loadFacilities(true);

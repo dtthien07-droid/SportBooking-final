@@ -129,6 +129,27 @@
     return `${label}: ${formatMoney(bucket.net_revenue)}, ${Number(bucket.bookings) || 0} đơn`;
   }
 
+  function getMatchOverdueViewModel(value) {
+    const count = Number(value);
+    if (!Number.isSafeInteger(count) || count < 0) {
+      throw new RangeError('Số yêu cầu quá hạn chưa xử lý không hợp lệ.');
+    }
+    if (count === 0) {
+      return {
+        hidden: true,
+        message: '',
+        containerClass: 'flex items-center rounded-xl border border-amber-200 bg-amber-50 px-4 py-3',
+        labelClass: 'text-xs font-bold text-amber-900'
+      };
+    }
+    return {
+      hidden: false,
+      message: `Có ${count} yêu cầu tìm đối quá hạn chưa được hệ thống xử lý. Hãy kiểm tra tác vụ nền.`,
+      containerClass: 'flex items-center rounded-xl border border-amber-200 bg-amber-50 px-4 py-3',
+      labelClass: 'text-xs font-bold text-amber-900'
+    };
+  }
+
   function getDisplayStatus(booking, currentTime = new Date()) {
     return adminState.getDisplayStatus(booking, currentTime);
   }
@@ -164,6 +185,7 @@
     formatPercent,
     getBookingStatusLabel,
     getDisplayStatus,
+    getMatchOverdueViewModel,
     thinLabels
   };
 }));

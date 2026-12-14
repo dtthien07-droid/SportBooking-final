@@ -15,10 +15,14 @@
     slots: [],
     dates: new Map(),
     dateRequests: new Map(),
+    dateErrors: new Map(),
     selectedSlotIds: new Set(requestedSlots),
     requestSequence: 0,
     courtSequence: 0,
     redirected: false,
+    reviewPage: 1,
+    reviewCourtId: null,
+    reviewRequestSequence: 0,
   };
 
   const elements = {
@@ -65,7 +69,17 @@
     reviewBadge: document.getElementById('ratingBadge'),
     reviewScoreCard: document.getElementById('reviewScoreCard'),
     reviewScore: document.getElementById('reviewBigScore'),
+    reviewTotalCount: document.getElementById('reviewTotalCount'),
+    reviewLoading: document.getElementById('reviewLoadingState'),
+    reviewError: document.getElementById('reviewErrorState'),
+    reviewErrorMessage: document.getElementById('reviewErrorMessage'),
+    retryReviews: document.getElementById('retryReviews'),
     reviewEmpty: document.getElementById('reviewEmptyState'),
+    reviewsContainer: document.getElementById('reviewsContainer'),
+    reviewPagination: document.getElementById('reviewPagination'),
+    reviewPrevious: document.getElementById('reviewPrevious'),
+    reviewNext: document.getElementById('reviewNext'),
+    reviewPageLabel: document.getElementById('reviewPageLabel'),
     courtContainer: document.getElementById('courtPickerContainer'),
     courtPicker: document.getElementById('courtPicker'),
     modeContainer: document.getElementById('gameModeContainer'),
@@ -327,18 +341,151 @@
     }
   }
 
-  function renderRating(court) {
-    const rating = court.rating === null || court.rating === undefined
-      ? Number.NaN
-      : Number(court.rating);
-    const hasRating = Number.isFinite(rating) && rating >= 1 && rating <= 5;
+  function renderRatingSummary(summary) {
+    const total = summary.totalReviews;
+    const rating = summary.averageRating;
+    const hasRating = total > 0;
     elements.ratingBadge.hidden = !hasRating;
     elements.ratingSummary.textContent = hasRating ? `${rating.toFixed(1)}/5` : '';
     elements.reviewBadge.hidden = !hasRating;
     elements.reviewScoreCard.hidden = !hasRating;
     elements.reviewScore.textContent = hasRating ? `${rating.toFixed(1)}/5` : '';
-    elements.reviewEmpty.hidden = hasRating;
-    elements.reviewEmpty.textContent = 'Chưa có đánh giá';
+    elements.reviewTotalCount.textContent = hasRating ? `${total} lượt đánh giá` : '';
+  }
+
+  function validateReviewSummary(summary) {
+    const distribution = summary?.ratingDistribution;
+    if (!summary || !Number.isSafeInteger(summary.totalReviews) || summary.totalReviews < 0
+        || (summary.totalReviews === 0 && summary.averageRating !== null)
+        || (summary.totalReviews > 0
+          && (typeof summary.averageRating !== 'number'
+            || !Number.isFinite(summary.averageRating)
+            || summary.averageRating < 1
+            || summary.averageRating > 5))
+        || !distribution || typeof distribution !== 'object'
+        || [1, 2, 3, 4, 5].some((rating) => (
+          !Number.isSafeInteger(distribution[rating]) || distribution[rating] < 0
+        ))
+        || [1, 2, 3, 4, 5].reduce((sum, rating) => sum + distribution[rating], 0)
+          !== summary.totalReviews) {
+      throw new TypeError('Dữ liệu thống kê đánh giá từ API không hợp lệ.');
+    }
+    return summary;
+  }
+
+  function validateReviewList(data, page, limit) {
+    const pagination = data?.pagination;
+    if (!data || !Array.isArray(data.reviews)
+        || !pagination
+        || pagination.page !== page
+        || pagination.limit !== limit
+        || !Number.isSafeInteger(pagination.total) || pagination.total < 0
+        || !Number.isSafeInteger(pagination.totalPages)
+        || pagination.totalPages !== Math.ceil(pagination.total / limit)
+        || (pagination.total === 0 && data.reviews.length !== 0)
+        || data.reviews.some((review) => (
+          !review
+          || !Number.isSafeInteger(review.rating)
+          || review.rating < 1
+          || review.rating > 5
+          || (review.reviewer_name !== null && typeof review.reviewer_name !== 'string')
+          || (review.comment !== null && typeof review.comment !== 'string')
+        ))) {
+      throw new TypeError('Dữ liệu danh sách đánh giá từ API không hợp lệ.');
+    }
+    return data;
+  }
+
+  function describeReviewError(label, error) {
+    if (error?.status === 401) return `${label}: API từ chối yêu cầu (401).`;
+    if (Number.isSafeInteger(error?.status)) {
+      return `${label}: API trả lỗi HTTP ${error.status}.`;
+    }
+    return `${label}: ${error?.message || 'Không thể kết nối tới máy chủ.'}`;
+  }
+
+  async function loadCourtReviews(courtId, page = state.reviewPage) {
+    const sequence = ++state.reviewRequestSequence;
+    state.reviewCourtId = String(courtId);
+    state.reviewPage = page;
+    elements.reviewLoading.hidden = false;
+    elements.reviewError.hidden = true;
+    elements.reviewErrorMessage.textContent = '';
+    elements.reviewEmpty.hidden = true;
+    elements.reviewScoreCard.hidden = true;
+    elements.ratingBadge.hidden = true;
+    elements.reviewBadge.hidden = true;
+    elements.reviewsContainer.replaceChildren();
+    elements.reviewPagination.hidden = true;
+    const reviewsApi = window.SportBookingReviewsApi;
+    if (!reviewsApi) {
+      elements.reviewLoading.hidden = true;
+      elements.reviewErrorMessage.textContent = 'Không tải được API đánh giá. Vui lòng thử lại.';
+      elements.reviewError.hidden = false;
+      return;
+    }
+
+    const limit = 10;
+    const [summaryResult, listResult] = await Promise.allSettled([
+      reviewsApi.getSummary(courtId),
+      reviewsApi.listPublic(courtId, page, limit)
+    ]);
+    if (sequence !== state.reviewRequestSequence || state.reviewCourtId !== String(courtId)) return;
+
+    elements.reviewLoading.hidden = true;
+    const errors = [];
+    if (summaryResult.status === 'fulfilled') {
+      try {
+        renderRatingSummary(validateReviewSummary(summaryResult.value));
+      } catch (error) {
+        errors.push(describeReviewError('Thống kê đánh giá', error));
+      }
+    } else {
+      errors.push(describeReviewError('Thống kê đánh giá', summaryResult.reason));
+    }
+
+    if (listResult.status === 'fulfilled') {
+      try {
+        const data = validateReviewList(listResult.value, page, limit);
+        if (page > data.pagination.totalPages && data.pagination.totalPages > 0) {
+          loadCourtReviews(courtId, data.pagination.totalPages);
+          return;
+        }
+        elements.reviewEmpty.hidden = data.pagination.total !== 0;
+        data.reviews.forEach((review) => {
+          const card = document.createElement('article');
+          card.className = 'review-review-card rounded-xl border p-space-md';
+          const name = document.createElement('p');
+          name.className = 'text-sm font-bold text-on-surface';
+          name.textContent = review.reviewer_name || 'Người dùng';
+          const rating = document.createElement('p');
+          rating.className = 'review-stars text-sm font-bold';
+          rating.textContent = `${'★'.repeat(review.rating)}${'☆'.repeat(5 - review.rating)}`;
+          const comment = document.createElement('p');
+          comment.className = 'text-sm text-on-surface-variant whitespace-pre-wrap';
+          comment.textContent = typeof review.comment === 'string' && review.comment.trim()
+            ? review.comment
+            : 'Không có nhận xét.';
+          card.append(name, rating, comment);
+          elements.reviewsContainer.append(card);
+        });
+        elements.reviewPagination.hidden = data.pagination.totalPages <= 1;
+        elements.reviewPrevious.disabled = page <= 1;
+        elements.reviewNext.disabled = page >= data.pagination.totalPages;
+        elements.reviewPageLabel.textContent = data.pagination.totalPages > 0
+          ? `Trang ${data.pagination.page}/${data.pagination.totalPages}`
+          : '';
+      } catch (error) {
+        elements.reviewEmpty.hidden = true;
+        elements.reviewsContainer.replaceChildren();
+        errors.push(describeReviewError('Danh sách đánh giá', error));
+      }
+    } else {
+      elements.reviewEmpty.hidden = true;
+      errors.push(describeReviewError('Danh sách đánh giá', listResult.reason));
+    }
+    elements.reviewErrorMessage.textContent = errors.join(' ');
+    elements.reviewError.hidden = errors.length === 0;
   }
 
   function renderCourt(court) {
@@ -359,7 +506,8 @@
     );
     const hasMode = ['BADMINTON', 'PICKLEBALL'].includes(String(court.sport_type).toUpperCase());
     elements.modeContainer.hidden = !hasMode;
-    renderRating(court);
+    state.reviewPage = 1;
+    loadCourtReviews(court.id, 1);
 
     const regular = formatCurrency(court.price_normal);
     const peak = formatCurrency(court.price_peak);
@@ -430,6 +578,13 @@
               && slot.unavailable_reason !== null) {
         throw new Error('Dữ liệu trạng thái khung giờ từ API không đúng định dạng.');
       }
+      if (slot.match_request !== undefined
+          && (typeof slot.match_request !== 'object' || slot.match_request === null
+            || typeof slot.match_request.id !== 'string' || !slot.match_request.id
+            || typeof slot.match_request.can_join !== 'boolean'
+            || typeof slot.match_request.is_owner !== 'boolean')) {
+        throw new Error('Dữ liệu tìm đối của khung giờ không đúng định dạng.');
+      }
       formatTime(slot.starts_at);
       formatTime(slot.ends_at);
       formatCurrency(slot.price);
@@ -452,6 +607,7 @@
       const hasSlots = checked && Array.isArray(slots) && slots.length > 0;
       const requestKey = `${state.court?.id}:${date}`;
       const loading = state.dateRequests.has(requestKey);
+      const dateError = state.dateErrors.get(requestKey);
       const button = document.createElement('button');
       button.type = 'button';
       button.disabled = checked && !hasSlots;
@@ -461,13 +617,21 @@
         : 'rounded-xl border border-gray-200 bg-white px-2 py-2 text-xs font-semibold text-on-surface disabled:cursor-not-allowed disabled:opacity-50';
       const caption = index === 0 ? 'Hôm nay' : formatDate(date);
       button.textContent = !checked
-        ? `${caption} · ${loading ? 'Đang tải' : 'Chọn ngày'}`
+        ? `${caption} · ${loading ? 'Đang tải số khung' : dateError ? 'Lỗi tải, thử lại' : 'Chưa tải số khung'}`
         : hasSlots
           ? `${caption} · ${slots.length} khung`
           : `${caption} · Không có khung`;
+      if (dateError?.message) button.title = dateError.message;
       if (!button.disabled) {
         button.addEventListener('click', () => {
-          if (state.date === date) return;
+          if (dateError) {
+            state.dateErrors.delete(requestKey);
+            renderDateOptions();
+          }
+          if (state.date === date) {
+            if (dateError) refreshSelectedDate(true);
+            return;
+          }
           state.date = date;
           state.selectedSlotIds.clear();
           elements.selectionNotice.hidden = true;
@@ -581,34 +745,85 @@
     state.slots.forEach((slot) => {
       const selected = state.selectedSlotIds.has(String(slot.id));
       const selectable = !inactive && slot.status === 'AVAILABLE' && slot.is_selectable;
+      const matchRequest = slot.match_request;
+      const matchAction = matchRequest
+        ? window.SportBookingMatchSlot.getMatchSlotAction(matchRequest)
+        : null;
       const peak = isPeakHour(slot);
       const button = document.createElement('button');
       button.type = 'button';
-      button.disabled = !selectable;
-      button.setAttribute('aria-pressed', String(selected));
-      button.setAttribute(
-        'aria-label',
-        `${formatTime(slot.starts_at)}–${formatTime(slot.ends_at)}, ${formatCurrency(slot.price)}, ${getSlotLabel(slot)}${selected ? ', Đang chọn' : ''}${peak ? ', Giờ vàng' : ''}`
-      );
-      button.className = selected
-        ? 'rounded-xl border-2 border-primary bg-green-50 p-3 text-left text-sm shadow-sm'
-        : `rounded-xl border p-3 text-left text-sm ${selectable ? 'border-gray-200 bg-white hover:border-primary' : 'border-gray-200 bg-gray-100 text-gray-500 cursor-not-allowed'}`;
-      const time = makeTextElement('span', 'block font-bold', `${formatTime(slot.starts_at)} - ${formatTime(slot.ends_at)}`);
-      const price = makeTextElement('span', 'mt-1 block font-semibold', formatCurrency(slot.price));
-      const status = makeTextElement(
+      button.disabled = matchRequest
+        ? matchAction.disabled
+        : !selectable;
+      if (!matchRequest) {
+        button.setAttribute('aria-pressed', String(selected));
+      }
+      button.className = matchRequest && !matchAction.disabled
+        ? 'rounded-xl border p-3 text-left text-sm border-gray-200 bg-white cursor-pointer hover:border-primary focus-visible:outline focus-visible:ring-2 focus-visible:ring-primary'
+        : selected
+          ? 'rounded-xl border-2 border-primary bg-green-50 p-3 text-left text-sm shadow-sm'
+          : `rounded-xl border p-3 text-left text-sm ${selectable ? 'border-gray-200 bg-white hover:border-primary' : 'border-gray-200 bg-gray-100 text-gray-500 cursor-not-allowed'}`;
+      const time = makeTextElement(
         'span',
-        `mt-1 block text-xs ${slot.status === 'LOCKED' ? 'text-amber-800' : slot.status === 'BOOKED' ? 'text-error' : 'text-on-surface-variant'}`,
-        selected ? `Đang chọn · ${getSlotLabel(slot)}` : getSlotLabel(slot)
+        'block font-bold line-clamp-1',
+        `${formatTime(slot.starts_at)} - ${formatTime(slot.ends_at)}`
       );
-      button.append(time, price, status);
-      if (peak) {
+      if (matchRequest) {
+        button.setAttribute(
+          'aria-label',
+          matchAction.kind === 'owner'
+            ? `Đơn của bạn, trận ${formatTime(slot.starts_at)} - ${formatTime(slot.ends_at)}, đang tìm đối`
+            : `Xin ghép trận ${formatTime(slot.starts_at)} - ${formatTime(slot.ends_at)}`
+        );
+        const matchLabel = makeTextElement(
+          'span',
+          `mt-1 block rounded px-2 py-1 text-xs font-bold line-clamp-1 ${
+            matchAction.kind === 'owner'
+              ? 'bg-green-100 text-green-900'
+              : matchAction.kind === 'view'
+                ? 'bg-gray-200 text-gray-700'
+                : 'bg-amber-100 text-amber-900'
+          }`,
+          matchAction.label
+        );
+        button.append(time, matchLabel);
+        if (matchAction.detail) {
+          button.append(makeTextElement(
+            'span',
+            'mt-1 block text-xs line-clamp-1',
+            matchAction.detail
+          ));
+        }
+        window.SportBookingMatchSlot.bindMatchSlotAction(
+          button,
+          matchRequest,
+          (requestId) => window.SportBookingJoinConfirmation.open(requestId, {
+            onJoinError: () => refreshSelectedDate(false)
+          })
+        );
+      } else {
+        const price = makeTextElement('span', 'mt-1 block font-semibold', formatCurrency(slot.price));
+        const status = makeTextElement(
+          'span',
+          `mt-1 block text-xs ${slot.status === 'LOCKED' ? 'text-amber-800' : slot.status === 'BOOKED' ? 'text-error' : 'text-on-surface-variant'}`,
+          selected ? `Đang chọn · ${getSlotLabel(slot)}` : getSlotLabel(slot)
+        );
+        button.setAttribute(
+          'aria-label',
+          `${formatTime(slot.starts_at)}–${formatTime(slot.ends_at)}, ${formatCurrency(slot.price)}, ${getSlotLabel(slot)}${selected ? ', Đang chọn' : ''}${peak ? ', Giờ vàng' : ''}`
+        );
+        button.append(time, price, status);
+      }
+      if (peak && !matchRequest) {
         button.append(makeTextElement(
           'span',
           'mt-1 inline-block rounded bg-secondary-fixed px-2 py-0.5 text-xs font-bold text-secondary',
           'Giờ vàng'
         ));
       }
-      if (selectable) button.addEventListener('click', () => toggleSlot(slot));
+      if (!matchRequest && selectable) {
+        button.addEventListener('click', () => toggleSlot(slot));
+      }
       elements.slotGrid.append(button);
     });
     renderSelectionSummary();
@@ -659,6 +874,7 @@
     }
     try {
       const slots = await loadDateSlots(court, date);
+      state.dateErrors.delete(`${court.id}:${date}`);
       renderDateOptions();
       if (requestSequence !== state.requestSequence || state.court !== court || slots === null) return;
       state.slots = slots;
@@ -691,6 +907,7 @@
     request = fetchDateSlots(court, date).then((slots) => {
       if (slots !== null && courtSequence === state.courtSequence) {
         state.dates.set(date, slots);
+        state.dateErrors.delete(requestKey);
       }
       return slots;
     }).finally(() => {
@@ -702,6 +919,22 @@
     return request;
   }
 
+  function preloadDateOptions(court) {
+    const courtSequence = state.courtSequence;
+    dateKeys.forEach((date) => {
+      const requestKey = `${court.id}:${date}`;
+      loadDateSlots(court, date).then((slots) => {
+        if (courtSequence !== state.courtSequence || slots === null) return;
+        state.dateErrors.delete(requestKey);
+        renderDateOptions();
+      }).catch((error) => {
+        if (courtSequence !== state.courtSequence) return;
+        state.dateErrors.set(requestKey, error);
+        renderDateOptions();
+      });
+    });
+  }
+
   function loadCalendar() {
     state.requestSequence += 1;
     state.selectedSlotIds.clear();
@@ -711,6 +944,9 @@
     elements.slotGrid.replaceChildren();
     elements.slotLoading.hidden = false;
     renderSelectionSummary();
+    const court = state.court;
+    if (!court) return;
+    preloadDateOptions(court);
     renderDateOptions();
     refreshSelectedDate(true);
   }
@@ -753,6 +989,15 @@
     elements.retrySlots.hidden = false;
     refreshSelectedDate(true);
   });
+  elements.retryReviews.addEventListener('click', () => {
+    if (state.reviewCourtId) loadCourtReviews(state.reviewCourtId, state.reviewPage);
+  });
+  elements.reviewPrevious.addEventListener('click', () => {
+    if (state.reviewPage > 1) loadCourtReviews(state.reviewCourtId, state.reviewPage - 1);
+  });
+  elements.reviewNext.addEventListener('click', () => {
+    loadCourtReviews(state.reviewCourtId, state.reviewPage + 1);
+  });
   elements.courtPicker.addEventListener('change', () => {
     const selectedCourt = state.courts.find(
       (court) => String(court.id) === elements.courtPicker.value
@@ -763,6 +1008,7 @@
     state.requestSequence += 1;
     state.dates.clear();
     state.dateRequests.clear();
+    state.dateErrors.clear();
     state.selectedSlotIds.clear();
     renderCourt(selectedCourt);
     renderFacilityImage(state.facility, selectedCourt);

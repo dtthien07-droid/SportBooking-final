@@ -394,6 +394,14 @@ test('booking holds, locking, cancellation, and expiry work on sportbooking_test
         { headers: { cookie: users[1].cookie } }
       );
       assert.equal(oversizedPage.status, 400);
+      const allHistoryPageSize = await fetch(
+        `${baseUrl}/api/v1/bookings?mine=true&page=1&page_size=100`,
+        { headers: { cookie: users[1].cookie } }
+      );
+      assert.equal(allHistoryPageSize.status, 400);
+      const allHistoryPageSizeError = await allHistoryPageSize.json();
+      assert.equal(allHistoryPageSizeError.error.code, 'INVALID_BOOKING_QUERY');
+      assert.match(allHistoryPageSizeError.error.message, /page_size/i);
     });
 
     await t.test('returns owner-only status summary counts and net paid totals', async () => {

@@ -94,6 +94,17 @@ function databaseDate(value) {
   return value instanceof Date ? value.toISOString().slice(0, 10) : String(value).slice(0, 10);
 }
 
+function localTimeMinutes(date = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false
+  }).formatToParts(date);
+  const values = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
+  return Number(values.hour) * HOUR_MINUTES + Number(values.minute);
+}
+
 function slotPrice(startMinutes, priceNormal, pricePeak) {
   return startMinutes >= PEAK_START_MINUTES && startMinutes < PEAK_END_MINUTES
     ? pricePeak
@@ -104,6 +115,7 @@ async function insertMissingSlotsForCourt(connection, {
   courtId,
   firstDate,
   daysAhead,
+  now = new Date(),
   openingMinutes,
   closingMinutes,
   priceNormal,
@@ -132,7 +144,9 @@ async function insertMissingSlotsForCourt(connection, {
   const existingSlots = new Set(existingRows.map((row) => (
     `${databaseDate(row.service_date)}|${String(row.starts_at).slice(0, 8)}`
   )));
-  const summary = { inserted: 0, existing: 0, updated: 0 };
+  const summary = { inserted: 0, existing: 0, updated: 0, skippedPast: 0 };
+  const today = localDateString(now);
+  const currentMinutes = localTimeMinutes(now);
 
   for (let day = 0; day < daysAhead; day += 1) {
     const serviceDate = dateOffset(firstDate, day);
@@ -142,6 +156,10 @@ async function insertMissingSlotsForCourt(connection, {
       const endsAt = formatTime(end);
       const price = slotPrice(start, priceNormal, pricePeak);
       const key = `${serviceDate}|${startsAt.slice(0, 8)}`;
+      if (serviceDate === today && start < currentMinutes) {
+        summary.skippedPast += 1;
+        continue;
+      }
       const alreadyExists = existingSlots.has(key);
 
       if (alreadyExists && !updateAvailablePrices) {
@@ -245,6 +263,7 @@ async function runSlotGenerator(pool, options = {}) {
         courtId: court.court_id,
         firstDate: serviceDates[0],
         daysAhead,
+        now,
         ...hours,
         priceNormal: Number(court.price_normal),
         pricePeak: Number(court.price_peak)

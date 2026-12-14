@@ -1,6 +1,50 @@
 'use strict';
 
 (() => {
+  let matchmakingApiPromise = null;
+
+  function loadMatchmakingApi() {
+    if (window.SportBookingMatchmakingApi) {
+      return Promise.resolve(window.SportBookingMatchmakingApi);
+    }
+    if (!matchmakingApiPromise) {
+      matchmakingApiPromise = new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = '/matchmaking/matchmaking-api.js';
+        script.onload = () => {
+          if (window.SportBookingMatchmakingApi) {
+            resolve(window.SportBookingMatchmakingApi);
+          } else {
+            reject(new Error('Matchmaking API module failed to initialize.'));
+          }
+        };
+        script.onerror = () => reject(new Error('Matchmaking API module could not load.'));
+        (document.head || document.body).append(script);
+      });
+    }
+    return matchmakingApiPromise;
+  }
+
+  async function fetchMatchConfig(fetchImpl = fetch) {
+    let lastError = null;
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        const api = await loadMatchmakingApi();
+        return await api.getMatchConfig(fetchImpl);
+      } catch (error) {
+        lastError = error;
+      }
+    }
+    console.error('Không thể tải cấu hình tìm đối sau hai lần thử.', {
+      path: 'match-config',
+      status: Number(lastError?.status) || 0,
+      code: String(lastError?.code || 'UNKNOWN_ERROR')
+    });
+    return {};
+  }
+
+  window.SportBookingHeaderConfig = { fetchMatchConfig };
+
   const mount = document.querySelector('[data-shared-header]');
   if (!mount) return;
 
@@ -498,6 +542,13 @@
       }
       nav.append(history);
 
+      const matchmaking = element('a', 'sb-shared-header__link', 'Tìm đối - Ghép kèo');
+      matchmaking.href = '/phong-cho.html';
+      if (window.location.pathname === '/phong-cho.html') {
+        matchmaking.setAttribute('aria-current', 'page');
+      }
+      nav.append(matchmaking);
+
       for (const label of ['Tin tức thể thao']) {
         const item = element('span', 'sb-shared-header__disabled');
         item.setAttribute('aria-disabled', 'true');
@@ -672,7 +723,22 @@
         const result = await response.json();
         if (!result?.user) throw new Error('Không thể tải thông tin tài khoản.');
         const matchmakingEnabled = result.features?.matchmakingEnabled === true;
-        window.SportBookingConfig = Object.freeze({ matchmakingEnabled });
+        let matchConfig = {};
+        if (matchmakingEnabled) {
+          matchConfig = await fetchMatchConfig();
+        }
+        window.SportBookingConfig = Object.freeze({
+          matchmakingEnabled,
+          minLeadMinutes: Number.isFinite(Number(matchConfig.min_lead_minutes))
+            ? Number(matchConfig.min_lead_minutes)
+            : null,
+          closeBeforeMinutes: Number.isFinite(Number(matchConfig.close_before_minutes))
+            ? Number(matchConfig.close_before_minutes)
+            : null,
+          minDecisionMinutes: Number.isFinite(Number(matchConfig.min_decision_minutes))
+            ? Number(matchConfig.min_decision_minutes)
+            : null
+        });
         document.querySelectorAll('[data-matchmaking-controls]').forEach((control) => {
           control.hidden = !matchmakingEnabled;
           if (control.tagName === 'A') {
@@ -683,6 +749,9 @@
               control.setAttribute('aria-disabled', 'true');
               control.tabIndex = -1;
             }
+          }
+          if (control.tagName === 'BUTTON') {
+            control.disabled = !matchmakingEnabled;
           }
         });
         document.querySelectorAll('[data-matchmaking-coming-soon]').forEach((notice) => {

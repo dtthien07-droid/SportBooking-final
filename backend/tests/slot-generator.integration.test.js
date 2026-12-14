@@ -14,7 +14,8 @@ const { buildServiceDates, runSlotGenerator } = require('../src/facilities/slot-
 test('slot generation fills active courts idempotently without changing existing slots', async () => {
   const pool = getPool();
   const facilityIds = [];
-  const now = new Date();
+  const now = new Date(Date.now() + 24 * 60 * 60 * 1000);
+  now.setUTCHours(17, 0, 0, 0);
   const today = buildServiceDates(now, 1)[0];
 
   async function createCourt({ opening, closing, active = true, priceNormal = 100, pricePeak = 300 }) {
@@ -126,7 +127,7 @@ test('slot generation fills active courts idempotently without changing existing
 
     const monthRun = await runSlotGenerator(pool, {
       daysAhead: 3,
-      now: new Date('2099-01-31T05:00:00.000Z'),
+      now: new Date('2099-01-30T17:00:00.000Z'),
       courtIds: [monthBoundaryCourt]
     });
     assert.equal(monthRun.slotsInserted, 3);

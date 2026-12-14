@@ -12,6 +12,21 @@ const header = fs.readFileSync(path.join(frontend, 'shared', 'header.js'), 'utf8
 const headerCss = fs.readFileSync(path.join(frontend, 'shared', 'header.css'), 'utf8');
 const html = fs.readFileSync(path.join(frontend, 'thong-bao.html'), 'utf8');
 
+test('MATCH notification tab follows the matchmaking feature flag', () => {
+  const matchTab = html.match(
+    /<button\b(?=[^>]*data-category="MATCH")[^>]*>[\s\S]*?<\/button>/
+  )?.[0];
+  assert.ok(matchTab);
+  assert.match(matchTab, /data-matchmaking-controls hidden/);
+  assert.doesNotMatch(matchTab, /\sdisabled>/);
+  assert.doesNotMatch(matchTab, /Sắp có/i);
+  assert.match(header, /control\.disabled = !matchmakingEnabled/);
+  assert.match(
+    page,
+    /tab\.dataset\.category === 'MATCH'[\s\S]*?window\.SportBookingConfig\?\.matchmakingEnabled !== true/
+  );
+});
+
 test('notification card markup uses three regions with its action below the timestamp in region three', () => {
   assert.match(page, /article\.append\(iconBox,\s*content,\s*actions\)/);
   assert.match(page, /actions\.append\(meta\)[\s\S]*?actions\.append\(link\)/);

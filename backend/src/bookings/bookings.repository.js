@@ -171,12 +171,7 @@ function createBookingRepository(pool) {
                   WHEN TIMESTAMP(ts.service_date, ts.starts_at)
                        >= DATE_ADD(DATE_ADD(UTC_TIMESTAMP(3), INTERVAL 7 HOUR), INTERVAL 15 MINUTE)
                   THEN 1 ELSE 0
-                END AS starts_in_time,
-                CASE
-                  WHEN TIMESTAMP(ts.service_date, ts.starts_at)
-                       >= DATE_ADD(DATE_ADD(UTC_TIMESTAMP(3), INTERVAL 7 HOUR), INTERVAL 30 MINUTE)
-                  THEN 1 ELSE 0
-                END AS starts_in_match_time
+                END AS starts_in_time
          FROM time_slots AS ts
          LEFT JOIN courts AS c ON c.id = ts.court_id
          LEFT JOIN facilities AS f ON f.id = c.facility_id
@@ -280,7 +275,7 @@ function createBookingRepository(pool) {
 
     async lockBooking(connection, bookingId) {
       const [rows] = await connection.execute(
-        `SELECT id, booking_code, user_id, status, total_amount, lock_expires_at,
+        `SELECT id, booking_code, user_id, status, total_amount, match_preference, lock_expires_at,
                 CASE
                   WHEN lock_expires_at IS NOT NULL
                        AND lock_expires_at <= UTC_TIMESTAMP(3)

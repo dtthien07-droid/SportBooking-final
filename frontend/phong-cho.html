@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SportBooking - Phòng chờ ghép đối</title>
+  <link rel="stylesheet" href="/shared/header.css">
+  <link rel="stylesheet" href="/matchmaking/matchmaking.css">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script id="tailwind-config">
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            primary: '#006b2c',
+            secondary: '#9d4300',
+            'surface-container-low': '#f1f3ff',
+            'surface-container-lowest': '#ffffff',
+            'on-surface': '#141b2b',
+            'on-surface-variant': '#3e4a3d'
+          },
+          spacing: { margin: '1.25rem' }
+        }
+      }
+    };
+  </script>
+  <style>
+    [hidden] { display: none !important; }
+    body { min-height: 100vh; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bg-slate-50 text-slate-900">
+  <div data-shared-header></div>
+  <main class="mx-auto w-full max-w-[1440px] flex-1 px-margin py-10 pt-24 scroll-mt-24">
+    <header class="mb-6 scroll-mt-24">
+      <p class="text-sm font-bold uppercase tracking-wide text-emerald-700">SportBooking · Phòng chờ cộng đồng</p>
+      <h1 class="mt-2 text-3xl font-extrabold">Phòng chờ tìm đối</h1>
+      <p class="mt-2 text-slate-600">Tìm trận phù hợp và xin ghép đối nếu hồ sơ, thể thức và lịch của bạn đáp ứng điều kiện.</p>
+    </header>
+    <section data-matchmaking-controls hidden class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <nav class="matchmaking-tabs" role="tablist" aria-label="Phòng chờ và lịch sử tìm đối">
+        <button id="matchRoomTab" type="button" role="tab" aria-selected="true"
+          aria-controls="matchRoomPanel" tabindex="0">Phòng chờ</button>
+        <button id="matchHistoryTab" type="button" role="tab" aria-selected="false"
+          aria-controls="matchHistoryPanel" tabindex="-1">Lịch sử tìm đối</button>
+      </nav>
+      <div id="matchRoomPanel" role="tabpanel" aria-labelledby="matchRoomTab">
+      <div id="matchListView">
+      <div class="grid grid-cols-1 items-end gap-3 sm:grid-cols-2 lg:grid-cols-[repeat(6,minmax(0,1fr))_auto]">
+        <label class="flex h-full flex-col justify-end text-sm font-semibold">
+          <span class="min-h-5 leading-5">Ngày thi đấu</span>
+          <input id="matchDateFilter" type="date" class="mt-1 h-[42px] w-full rounded-lg border border-slate-300 px-3 py-2">
+        </label>
+        <label class="flex h-full flex-col justify-end text-sm font-semibold">
+          <span class="min-h-5 leading-5">Môn thể thao</span>
+          <select id="matchSportFilter" class="mt-1 h-[42px] w-full rounded-lg border border-slate-300 px-3 py-2">
+            <option value="">Tất cả môn</option>
+            <option value="BADMINTON">Cầu lông</option>
+            <option value="PICKLEBALL">Pickleball</option>
+            <option value="FOOTBALL_MINI">Bóng đá mini</option>
+          </select>
+        </label>
+        <label class="flex h-full flex-col justify-end text-sm font-semibold">
+          <span class="min-h-5 leading-5">Khu vực</span>
+          <input id="matchAreaFilter" type="text" maxlength="100" placeholder="Quận, khu vực..." class="mt-1 h-[42px] w-full rounded-lg border border-slate-300 px-3 py-2">
+        </label>
+        <label class="flex h-full flex-col justify-end text-sm font-semibold">
+          <span class="min-h-5 leading-5">Giờ bắt đầu</span>
+          <input id="matchStartTimeFilter" type="time" class="mt-1 h-[42px] w-full rounded-lg border border-slate-300 px-3 py-2">
+        </label>
+        <label class="flex h-full flex-col justify-end text-sm font-semibold">
+          <span class="min-h-5 leading-5">Hình thức</span>
+          <select id="matchModeFilter" class="mt-1 h-[42px] w-full rounded-lg border border-slate-300 px-3 py-2">
+            <option value="">Tất cả</option>
+            <option value="RANDOM">Ngẫu nhiên</option>
+            <option value="CRITERIA">Theo tiêu chí</option>
+          </select>
+        </label>
+        <label class="flex h-full flex-col justify-end text-sm font-semibold">
+          <span id="matchSkillFilterLabel" class="min-h-5 leading-5">Trình độ</span>
+          <select id="matchSkillFilter" class="mt-1 h-[42px] w-full rounded-lg border border-slate-300 px-3 py-2">
+            <option id="matchSkillFilterAll" value="">Tất cả trình độ</option>
+            <option value="BEGINNER">Mới chơi</option>
+            <option value="INTERMEDIATE">Trung bình</option>
+            <option value="GOOD">Khá</option>
+          </select>
+        </label>
+        <button id="matchClearFilters" type="button" class="h-[42px] shrink-0 rounded-lg border border-slate-300 px-4 py-2 font-bold text-slate-700">Xóa lọc</button>
+      </div>
+      <div id="matchJoinResult" class="mt-3 rounded-lg bg-emerald-50 p-4 text-sm text-emerald-900" role="status" hidden></div>
+      <div id="matchLoading" class="mt-4 grid gap-4 md:grid-cols-2" hidden></div>
+      <div id="matchError" class="mt-4 rounded-xl border border-red-200 bg-red-50 p-5 text-sm text-red-800" role="alert" hidden>
+        <p id="matchErrorMessage"></p>
+        <button id="matchRetry" type="button" class="mt-3 rounded-lg bg-red-700 px-4 py-2 font-bold text-white">Thử lại</button>
+      </div>
+      <section id="matchOwnedSection" class="mt-4" hidden>
+        <p class="text-sm font-bold text-on-surface">Trận của bạn</p>
+        <p class="text-xs text-on-surface-variant">Trận của bạn đang hiển thị cho người chơi khác.</p>
+        <div id="matchOwnedError" class="mt-3 rounded-xl border border-red-200 bg-red-50 p-5 text-sm text-red-800" role="alert" hidden>
+          <p id="matchOwnedErrorMessage"></p>
+          <button id="matchOwnedRetry" type="button" class="mt-3 rounded-lg bg-red-700 px-4 py-2 font-bold text-white">Thử lại</button>
+        </div>
+        <div id="matchOwnedList" class="mt-3 grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-4"></div>
+        <p id="matchOwnedEmpty" class="mt-3 text-sm text-on-surface-variant" hidden>Chưa có trận nào của người khác.</p>
+      </section>
+      <p id="matchListMessage" class="mt-4 text-sm text-slate-600" role="status" aria-live="polite"></p>
+      <div id="matchEmpty" class="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-8 text-center text-slate-600" hidden>
+        <p class="font-bold text-slate-900">Hiện chưa có trận nào đang tìm đối.</p>
+        <p class="mt-1">Hãy thay đổi bộ lọc hoặc đặt sân để tạo yêu cầu tìm đối.</p>
+        <div class="mt-4 flex flex-wrap justify-center gap-3">
+          <a href="/tim-san.html" class="inline-block rounded-lg bg-emerald-700 px-4 py-2 font-bold text-white">Đặt sân và tìm đối</a>
+          <button id="matchEmptyClear" type="button" class="rounded-lg border border-slate-300 px-4 py-2 font-bold text-slate-700">Thử xóa bộ lọc</button>
+        </div>
+      </div>
+      <div id="matchRequestsList" class="mt-4 grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-4"></div>
+      <nav id="matchPagination" class="mt-6 flex items-center justify-between gap-3" aria-label="Phân trang phòng chờ" hidden>
+        <button id="matchPreviousPage" type="button" class="rounded-lg border border-slate-300 px-4 py-2 font-semibold text-slate-700">Trang trước</button>
+        <span id="matchPaginationInfo" class="text-sm text-slate-600"></span>
+        <button id="matchNextPage" type="button" class="rounded-lg border border-slate-300 px-4 py-2 font-semibold text-slate-700">Trang sau</button>
+      </nav>
+      </div>
+      </div>
+      <section id="matchHistoryPanel" role="tabpanel" aria-labelledby="matchHistoryTab" hidden>
+        <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          <section aria-labelledby="ownedHistoryTitle" data-history-group="owned">
+            <h2 id="ownedHistoryTitle" class="text-lg font-bold text-slate-900">Yêu cầu do bạn tạo</h2>
+            <div class="matchmaking-history-filters" data-history-filters="owned" role="group" aria-label="Lọc yêu cầu do bạn tạo">
+              <button type="button" data-history-status="" aria-pressed="true">Tất cả</button>
+              <button type="button" data-history-status="SEARCHING" aria-pressed="false">Đang tìm</button>
+              <button type="button" data-history-status="MATCHED" aria-pressed="false">Đã ghép</button>
+              <button type="button" data-history-status="EXPIRED" aria-pressed="false">Đã hết hạn</button>
+              <button type="button" data-history-status="CANCELLED" aria-pressed="false">Đã hủy</button>
+            </div>
+            <p id="ownedHistoryLoading" class="mt-4 text-sm text-slate-600" role="status" hidden>Đang tải yêu cầu của bạn...</p>
+            <div id="ownedHistoryError" class="mt-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800" role="alert" hidden>
+              <p id="ownedHistoryErrorMessage">Không tải được yêu cầu do bạn tạo.</p>
+              <button id="ownedHistoryRetry" type="button" class="mt-3 rounded-lg bg-red-700 px-4 py-2 font-bold text-white">Thử lại</button>
+            </div>
+            <p id="ownedHistoryEmpty" class="mt-4 text-sm text-slate-600" hidden>Bạn chưa tạo yêu cầu tìm đối nào.</p>
+            <div id="ownedHistoryList" class="mt-4 grid grid-cols-1 gap-3"></div>
+            <nav id="ownedHistoryPagination" class="mt-4 flex items-center justify-between gap-3" aria-label="Phân trang yêu cầu do bạn tạo" hidden>
+              <button id="ownedHistoryPrevious" type="button" class="rounded-lg border border-slate-300 px-3 py-2 font-semibold text-slate-700">Trang trước</button>
+              <span id="ownedHistoryPaginationInfo" class="text-sm text-slate-600"></span>
+              <button id="ownedHistoryNext" type="button" class="rounded-lg border border-slate-300 px-3 py-2 font-semibold text-slate-700">Trang sau</button>
+            </nav>
+          </section>
+          <section aria-labelledby="joinedHistoryTitle" data-history-group="joined">
+            <h2 id="joinedHistoryTitle" class="text-lg font-bold text-slate-900">Yêu cầu bạn đã xin ghép</h2>
+            <div class="matchmaking-history-filters" data-history-filters="joined" role="group" aria-label="Lọc yêu cầu bạn đã xin ghép">
+              <button type="button" data-history-status="" aria-pressed="true">Tất cả</button>
+              <button type="button" data-history-status="MATCHED" aria-pressed="false">Đã ghép</button>
+              <button type="button" data-history-status="EXPIRED" aria-pressed="false">Đã hết hạn</button>
+              <button type="button" data-history-status="CANCELLED" aria-pressed="false">Đã hủy</button>
+            </div>
+            <p id="joinedHistoryLoading" class="mt-4 text-sm text-slate-600" role="status" hidden>Đang tải yêu cầu bạn đã xin ghép...</p>
+            <div id="joinedHistoryError" class="mt-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800" role="alert" hidden>
+              <p id="joinedHistoryErrorMessage">Không tải được yêu cầu bạn đã xin ghép.</p>
+              <button id="joinedHistoryRetry" type="button" class="mt-3 rounded-lg bg-red-700 px-4 py-2 font-bold text-white">Thử lại</button>
+            </div>
+            <p id="joinedHistoryEmpty" class="mt-4 text-sm text-slate-600" hidden>Bạn chưa xin ghép trận nào.</p>
+            <div id="joinedHistoryList" class="mt-4 grid grid-cols-1 gap-3"></div>
+            <nav id="joinedHistoryPagination" class="mt-4 flex items-center justify-between gap-3" aria-label="Phân trang yêu cầu bạn đã xin ghép" hidden>
+              <button id="joinedHistoryPrevious" type="button" class="rounded-lg border border-slate-300 px-3 py-2 font-semibold text-slate-700">Trang trước</button>
+              <span id="joinedHistoryPaginationInfo" class="text-sm text-slate-600"></span>
+              <button id="joinedHistoryNext" type="button" class="rounded-lg border border-slate-300 px-3 py-2 font-semibold text-slate-700">Trang sau</button>
+            </nav>
+          </section>
+        </div>
+      </section>
+    </section>
+    <section data-matchmaking-coming-soon class="rounded-2xl bg-white p-6 text-slate-700 shadow-sm">
+      <p>Tính năng tìm đối hiện chưa được bật.</p>
+    </section>
+  </main>
+  <div data-shared-footer></div>
+  <script src="/shared/icons.js"></script>
+  <script src="/shared/header-state.js"></script>
+  <script src="/shared/header.js"></script>
+  <script src="/shared/support-constants.js"></script>
+  <script src="/shared/footer.js"></script>
+  <script src="/matchmaking/matchmaking-format.js"></script>
+  <script src="/matchmaking/matchmaking-card.js"></script>
+  <script src="/matchmaking/matchmaking-view-model.js"></script>
+  <script src="/matchmaking/matchmaking-api.js"></script>
+  <script src="/matchmaking/join-confirmation.js"></script>
+  <script src="/matchmaking/matchmaking-page.js"></script>
+</body>
+</html>

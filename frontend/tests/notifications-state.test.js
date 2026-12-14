@@ -135,6 +135,31 @@ test('provides booking, ticket, and cancellation actions with safe return paths'
   assert.equal(getNotificationAction({ title: 'Thông báo' }, '/thong-bao.html'), null);
 });
 
+test('match request notifications link to the request detail for every lifecycle state', () => {
+  for (const title of [
+    'Đã mở yêu cầu tìm đối',
+    'Có người xin ghép vào booking',
+    'Ghép đối thành công',
+    'Yêu cầu tìm đối đã hết hạn',
+    'Yêu cầu tìm đối đã bị hủy'
+  ]) {
+    assert.deepEqual(getNotificationAction({
+      category: 'MATCH',
+      title,
+      resource_type: 'MATCH_REQUEST',
+      resource_id: '82'
+    }, '/thong-bao.html?page=2'), {
+      href: '/ghep-doi-thanh-cong.html?request_id=82&from=%2Fthong-bao.html%3Fpage%3D2',
+      label: 'Xem kết quả ghép đối'
+    });
+  }
+  assert.equal(getNotificationAction({
+    category: 'MATCH',
+    resource_type: 'MATCH_REQUEST',
+    resource_id: 'invalid'
+  }, '/thong-bao.html'), null);
+});
+
 test('counts unread notifications overall and by category', () => {
   assert.deepEqual(countUnreadByCategory([
     { category: 'BOOKING_HOLD', read_at: null },

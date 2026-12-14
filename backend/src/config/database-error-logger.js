@@ -18,6 +18,14 @@ function databaseErrorMetadata(error) {
   };
 }
 
+function safeDiagnosticText(value) {
+  if (typeof value !== 'string') return null;
+  if (/password|credential|private sql|personal data|parameters|token|cookie|session/i.test(value)) {
+    return '[REDACTED]';
+  }
+  return value;
+}
+
 function logDatabaseError(error, {
   module,
   operation,
@@ -30,6 +38,8 @@ function logDatabaseError(error, {
   logger.error(JSON.stringify({
     timestamp: new Date().toISOString(),
     ...metadata,
+    message: safeDiagnosticText(error.message),
+    sqlMessage: safeDiagnosticText(error.sqlMessage),
     module,
     operation,
     requestId

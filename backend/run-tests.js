@@ -10,6 +10,7 @@ const testEnvironment = {
   DB_HOST: process.env.DB_HOST ?? '127.0.0.1',
   DB_PORT: process.env.DB_PORT ?? '3306',
   DB_SSL: process.env.DB_SSL ?? 'false',
+  SLOT_GENERATOR_ENABLED: process.env.SLOT_GENERATOR_ENABLED ?? 'false',
   DB_USER: process.env.DB_USER ?? 'root',
   DB_PASSWORD: process.env.DB_PASSWORD ?? '',
   BOOKING_DATA_START_AT: process.env.BOOKING_DATA_START_AT ?? '2026-11-15T17:00:00.000Z'
@@ -23,9 +24,25 @@ if (testEnvironment.DB_NAME !== 'sportbooking_test') {
   process.exit(1);
 }
 
+if (testEnvironment.DB_HOST !== '127.0.0.1'
+    || testEnvironment.DB_PORT !== '3306'
+    || testEnvironment.DB_SSL !== 'false'
+    || testEnvironment.SLOT_GENERATOR_ENABLED !== 'false') {
+  console.error(
+    'Refusing to run tests: require local 127.0.0.1:3306, DB_SSL=false, '
+    + 'and SLOT_GENERATOR_ENABLED=false.'
+  );
+  process.exit(1);
+}
+
 const testPaths = process.argv.includes('--frontend')
   ? [path.join('..', 'frontend', 'tests', '*.test.js')]
-  : [];
+  : process.argv.includes('--reviews')
+    ? [
+      path.join('tests', 'reviews.service.test.js'),
+      path.join('tests', 'reviews.integration.test.js')
+    ]
+    : [];
 const result = spawnSync(
   process.execPath,
   ['--test', '--test-concurrency=1', ...testPaths],

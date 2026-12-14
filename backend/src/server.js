@@ -6,6 +6,7 @@ require('dotenv').config({ path: path.resolve(__dirname, '..', '.env') });
 const { createApp } = require('./app');
 const { closePool, getPool } = require('./config/database');
 const { logDatabaseError } = require('./config/database-error-logger');
+const { readExpirySweepInterval } = require('./matchmaking/match-schedule');
 const {
   readSlotDaysAhead,
   readSlotGeneratorEnabled,
@@ -13,12 +14,32 @@ const {
 } = require('./facilities/slot-generator');
 
 const port = Number(process.env.PORT || 3000);
+const matchmakingExpiryIntervalMs = readExpirySweepInterval(process.env);
 if (!Number.isInteger(port) || port < 1 || port > 65535) {
   throw new Error('PORT must be a valid TCP port.');
 }
 
 const app = createApp({ pool: getPool() });
 const server = app.listen(port);
+app.locals.matchmakingService.checkSchema()
+  .then((schema) => {
+    if (schema.tableExists && schema.missingColumns.length === 0) return;
+    const missing = schema.tableExists
+      ? schema.missingColumns.join(', ')
+      : `match_requests (${schema.missingColumns.join(', ')})`;
+    console.warn(
+      `[Matchmaking] Schema chưa sẵn sàng; thiếu: ${missing}. `
+      + `Chạy: node infra/database/migrate-bookings.js --database=${process.env.DB_NAME}`
+    );
+  })
+  .catch((error) => {
+    if (!logDatabaseError(error, {
+      module: 'matchmaking',
+      operation: 'startupSchemaCheck'
+    })) {
+      console.error('[Matchmaking] Startup schema check failed.', error);
+    }
+  });
 const expiryTimer = setInterval(() => {
   app.locals.bookingsService.releaseExpiredBookings().catch((error) => {
     if (!logDatabaseError(error, {
@@ -38,6 +59,24 @@ const expiryTimer = setInterval(() => {
   });
 }, 60_000);
 expiryTimer.unref();
+let matchmakingExpiryRunning = false;
+const matchmakingExpiryTimer = setInterval(() => {
+  if (!app.locals.matchmakingEnabled || matchmakingExpiryRunning) return;
+  matchmakingExpiryRunning = true;
+  app.locals.matchmakingService.expireDueRequests()
+    .catch((error) => {
+      if (!logDatabaseError(error, {
+        module: 'matchmaking',
+        operation: 'expireDueRequests'
+      })) {
+        console.error('[Matchmaking Expiry Job] Failed.');
+      }
+    })
+    .finally(() => {
+      matchmakingExpiryRunning = false;
+    });
+}, matchmakingExpiryIntervalMs);
+matchmakingExpiryTimer.unref();
 
 const slotGeneratorEnabled = readSlotGeneratorEnabled();
 const slotDaysAhead = readSlotDaysAhead();
@@ -67,6 +106,7 @@ if (slotGeneratorEnabled) {
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.once(signal, () => {
     clearInterval(expiryTimer);
+    clearInterval(matchmakingExpiryTimer);
     if (slotGeneratorTimer) clearInterval(slotGeneratorTimer);
     server.close((error) => {
       if (error) {

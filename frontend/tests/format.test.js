@@ -7,6 +7,7 @@ const {
   formatBookingCode,
   formatVietnamDateTime,
   formatFacilityRating,
+  formatMatchLeadMinutes,
   formatOpeningHours
 } = require('../shared/format.js');
 
@@ -43,4 +44,10 @@ test('formats opening hours without seconds and identifies 24-hour facilities', 
   assert.equal(formatOpeningHours('06:00:00', '23:00:00'), 'Mở cửa: 06:00 - 23:00');
   assert.equal(formatOpeningHours('00:00', '24:00'), 'Mở cửa 24/24');
   assert.equal(formatOpeningHours(null, null), '');
+});
+
+test('formats match lead minutes in hours for the 180-minute threshold', () => {
+  assert.equal(formatMatchLeadMinutes(180), '3 giờ');
+  assert.equal(formatMatchLeadMinutes(90), '90 phút');
+  assert.equal(formatMatchLeadMinutes(null), '');
 });

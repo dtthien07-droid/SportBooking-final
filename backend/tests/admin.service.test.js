@@ -7,9 +7,28 @@ const { createAdminService } = require('../src/admin/admin.service');
 const createAdminRepository = require('../src/admin/admin.repository');
 const { createAdminSlotsService } = require('../src/admin/slots.service');
 
+const testMatchmakingService = {
+  async cancelForBooking() { return false; },
+  async getAdminSummary() {
+    return {
+      searching: 0,
+      waiting_relax: 0,
+      matched: 0,
+      expired: 0,
+      cancelled: 0,
+      new_requests: 0,
+      overdue_unprocessed: 0
+    };
+  },
+  async listAdminEvents() {
+    return { rows: [], total: 0, page: 1, page_size: 20, total_pages: 0 };
+  }
+};
+
 test('admin dashboard returns a zero-filled date range and metrics when no data exists', async () => {
   const timestamp = new Date('2026-11-12T03:00:00.000Z');
   const service = createAdminService({
+    matchmakingService: testMatchmakingService,
     adminRepository: {
       async listBookings() {
         return { rows: [], total: 0 };
@@ -89,7 +108,15 @@ test('admin dashboard returns a zero-filled date range and metrics when no data 
       courts_active: 0,
       courts_with_bookings: 0,
       courts_inactive: 0,
-      pending_match_requests: 0
+      pending_match_requests: 0,
+      match_requests_searching: 0,
+      match_requests_waiting_relax: 0,
+      match_requests_new: 0,
+      match_requests_matched: 0,
+      match_requests_expired: 0,
+      match_requests_cancelled: 0,
+      match_success_rate: 0,
+      match_overdue_unprocessed: 0
     },
     series: {
       granularity: 'hour',
@@ -124,6 +151,7 @@ test('admin booking list applies each Vietnam creation-date range and fixed page
   const timestamp = new Date('2026-11-16T03:00:00.000Z');
   const observedFilters = [];
   const service = createAdminService({
+    matchmakingService: testMatchmakingService,
     adminRepository: {
       async listBookings(filters) {
         observedFilters.push(filters);
@@ -180,6 +208,7 @@ test('admin booking list applies each Vietnam creation-date range and fixed page
 
 test('admin booking list rejects a client-selected page size', async () => {
   const service = createAdminService({
+    matchmakingService: testMatchmakingService,
     adminRepository: {
       async listBookings() {
         throw new Error('Must not query the repository.');
@@ -342,6 +371,7 @@ test('dashboard status totals and exported workbook match for today, 7d, and 30d
     async withTransaction() { return null; }
   };
   const service = createAdminService({
+    matchmakingService: testMatchmakingService,
     adminRepository: repository,
     bookingsRepository: { async withTransaction() { return null; } },
     now: () => timestamp,
@@ -407,6 +437,14 @@ test('dashboard status totals and exported workbook match for today, 7d, and 30d
       dashboard.kpis.courts_with_bookings
     );
     assert.equal(metric('Sân tạm khóa'), dashboard.kpis.courts_inactive);
+    assert.equal(metric('Đang tìm hiện tại'), dashboard.kpis.match_requests_searching);
+    assert.equal(metric('Chờ nới lỏng hiện tại'), dashboard.kpis.match_requests_waiting_relax);
+    assert.equal(metric('Yêu cầu mới trong kỳ'), dashboard.kpis.match_requests_new);
+    assert.equal(metric('Đã ghép trong kỳ'), dashboard.kpis.match_requests_matched);
+    assert.equal(metric('Hết hạn trong kỳ'), dashboard.kpis.match_requests_expired);
+    assert.equal(metric('Đã hủy trong kỳ'), dashboard.kpis.match_requests_cancelled);
+    assert.equal(metric('Tỷ lệ ghép thành công'), dashboard.kpis.match_success_rate);
+    assert.equal(metric('Quá hạn chưa xử lý'), dashboard.kpis.match_overdue_unprocessed);
 
     const statusSheet = workbook.getWorksheet('Theo trạng thái');
     const workbookLabels = statusSheet.getColumn(1).values.slice(2);

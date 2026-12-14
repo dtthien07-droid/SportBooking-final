@@ -361,7 +361,9 @@
   });
   elements.tabs.forEach((tab) => {
     tab.addEventListener('click', () => {
-      if (tab.disabled || tab.dataset.category === 'match') return;
+      if (tab.disabled
+          || (tab.dataset.category === 'MATCH'
+            && window.SportBookingConfig?.matchmakingEnabled !== true)) return;
       state.category = tab.dataset.category;
       state.page = 1;
       elements.tabs.forEach((item) => item.setAttribute(

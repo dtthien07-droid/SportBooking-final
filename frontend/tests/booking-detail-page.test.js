@@ -7,9 +7,13 @@ const test = require('node:test');
 const vm = require('node:vm');
 const { TextEncoder } = require('node:util');
 const TicketData = require('../booking/ticket-data.js');
+const PaymentSummary = require('../booking/payment-summary.js');
 const BookingDetailState = require('../booking/booking-detail-state.js');
 const BookingHistoryState = require('../booking/booking-history-state.js');
 const BackNav = require('../shared/back-nav.js');
+const MatchmakingFormat = require('../matchmaking/matchmaking-format.js');
+const MatchmakingViewModel = require('../matchmaking/matchmaking-view-model.js');
+const MatchmakingApi = require('../matchmaking/matchmaking-api.js');
 
 const frontendRoot = path.resolve(__dirname, '..');
 const qrCodeSource = fs.readFileSync(path.join(frontendRoot, 'assets', 'qr-code.js'), 'utf8');
@@ -162,7 +166,18 @@ function createDetailHarness({
   },
   qrFailure = false,
   forceQrDependencies = false,
-  bookingError = null
+  bookingError = null,
+  openMatchRequest = async () => ({
+    server_time: '2026-11-15T08:00:00.000Z',
+    match_request: {
+      id: '18',
+      status: 'SEARCHING',
+      search_mode: 'RANDOM',
+      cycle_expires_at: '2026-11-15T08:05:00.000Z',
+      server_time: '2026-11-15T08:00:00.000Z'
+    }
+  }),
+  matchmakingViewModel = MatchmakingViewModel
 } = {}) {
   const elements = new Map();
   for (const match of detailHtml.matchAll(/\bid="([^"]+)"/g)) {
@@ -174,6 +189,8 @@ function createDetailHarness({
   };
   const qrPayloads = [];
   const intervals = new Map();
+  const autoRelaxCalls = [];
+  let activeBooking = booking;
   let bookingReads = 0;
   let facilityReads = 0;
   let nextIntervalId = 0;
@@ -209,17 +226,36 @@ function createDetailHarness({
       async getBooking() {
         bookingReads += 1;
         if (bookingError) throw bookingError;
-        return booking;
+        return activeBooking;
       },
       async getFacility() {
         facilityReads += 1;
         return facilityData;
+      },
+      async getPayments() {
+        return { attempts: [] };
       }
+    },
+    SportBookingMatchmakingApi: {
+      openForBooking: openMatchRequest,
+      async setAutoRelax(requestId, enabled) {
+        autoRelaxCalls.push({ requestId, enabled });
+        activeBooking = {
+          ...activeBooking,
+          match_request: {
+            ...activeBooking.match_request,
+            auto_relax: enabled ? 1 : 0
+          }
+        };
+      },
+      getUserFacingErrorMessage: MatchmakingApi.getUserFacingErrorMessage
     },
     SportBookingHistoryState: BookingHistoryState,
     SportBookingDetailState: BookingDetailState,
     SportBookingBackNav: BackNav,
     SportBookingFormat: { formatVietnamDateTime: () => '15/11/2026 15:00' },
+    SportBookingMatchmakingFormat: MatchmakingFormat,
+    SportBookingMatchmakingViewModel: matchmakingViewModel,
     SportBookingIcons: { setIcon() {} },
     SportBookingCancellationDialog: { initialize: () => ({ open() {} }) },
     clearInterval(id) { intervals.delete(id); },
@@ -230,6 +266,7 @@ function createDetailHarness({
     }
   };
   if (hasTicketData) window.SportBookingTicketData = ticketData;
+  window.SportBookingPaymentSummary = PaymentSummary;
   if (hasQrRenderer) {
     window.SportBookingQRCode = {
       toSvg(payload) {
@@ -268,6 +305,7 @@ function createDetailHarness({
       logs,
       qrPayloads,
       intervals,
+      autoRelaxCalls,
       get bookingReads() { return bookingReads; },
       get facilityReads() { return facilityReads; }
     }));
@@ -293,6 +331,11 @@ test('all HTML QR consumers load the correct modules before use with matching gl
   assert.match(ticketPageSource, /ticketData\.buildTicketViewModel\(booking, userData, facilityData\)/);
   assert.match(pageSource, /window\.SportBookingQRCode\.toSvg\(payload\)/);
   assert.match(ticketPageSource, /window\.SportBookingQRCode\.toSvg\(model\.qrPayload\)/);
+  const detailScripts = scriptSources(detailHtml);
+  const paymentSummaryIndex = detailScripts.indexOf('/booking/payment-summary.js');
+  const detailIndex = detailScripts.indexOf('/booking/booking-detail-page.js');
+  assert.notEqual(paymentSummaryIndex, -1);
+  assert.ok(paymentSummaryIndex < detailIndex);
 });
 
 test('detail page renders upcoming tickets and all booking states without hiding details', async () => {
@@ -321,6 +364,175 @@ test('detail page renders upcoming tickets and all booking states without hiding
     assert.equal(page.elements.get('displayMatchTime').textContent, '17:00 – 18:00');
     assert.equal(page.elements.get('paymentStatusSubtext').textContent.length > 0, true);
   }
+});
+
+test('detail payment block labels a half-paid deposit accurately', async () => {
+  const page = await createDetailHarness({
+    booking: {
+      ...baseBooking,
+      total_amount: '200000',
+      amount_due_at_venue: '100000',
+      payment: {
+        status: 'PAID',
+        payment_option: 'DEPOSIT_50',
+        amount_due: '100000',
+        paid_amount: '100000',
+        refunded_amount: '0'
+      }
+    }
+  });
+  assert.equal(page.elements.get('priceCourtTotal').textContent, '200.000 đ');
+  assert.equal(page.elements.get('priceDepositPaid').textContent, '100.000 đ');
+  assert.equal(page.elements.get('priceRemaining').textContent, '100.000 đ');
+  assert.equal(page.elements.get('priceFinalTotal').textContent, '200.000 đ');
+  assert.equal(page.elements.get('paymentStatusSubtext').textContent, 'Đã đặt cọc 50%');
+});
+
+test('booking detail displays matched code and exposes relaxation only while waiting', async () => {
+  const matchedPage = await createDetailHarness({
+    booking: {
+      ...baseBooking,
+      match_request: {
+        id: '8',
+        status: 'MATCHED',
+        match_code: 'SPB-MATCH-AB12',
+        contribution_amount: '1500',
+        opponent: { full_name: 'Người chơi B' }
+      }
+    }
+  });
+  assert.equal(matchedPage.elements.get('matchSoon').textContent, 'Đã có đối');
+  assert.equal(matchedPage.elements.get('matchCode').textContent, 'SPB-MATCH-AB12');
+  assert.equal(matchedPage.elements.get('matchOpponent').textContent, 'B N.');
+
+  const footballMatchedPage = await createDetailHarness({
+    booking: {
+      ...baseBooking,
+      slots: [{ ...baseBooking.slots[0], sport_type: 'FOOTBALL_MINI' }],
+      match_request: {
+        id: '9',
+        status: 'MATCHED',
+        match_code: 'SPB-MATCH-CD34',
+        opponent: { full_name: 'Đại diện đội B', skill_level: 'INTERMEDIATE' }
+      }
+    }
+  });
+  assert.match(footballMatchedPage.elements.get('matchOpponent').textContent, /Trình độ đội: Trung bình/);
+  assert.doesNotMatch(footballMatchedPage.elements.get('matchOpponent').textContent, /Thể thức: (Đơn|Đôi)/);
+
+  const waitingPage = await createDetailHarness({
+    booking: {
+      ...baseBooking,
+      match_request: {
+        id: '8',
+        status: 'WAITING_RELAX',
+        relax_decision_expires_at: '2026-11-15T08:10:00.000Z'
+      }
+    }
+  });
+  assert.equal(waitingPage.elements.get('matchSoon').textContent, 'Cần quyết định nới lỏng');
+  assert.equal(waitingPage.elements.get('btnMatchRelax').hidden, false);
+  assert.equal(waitingPage.elements.get('btnMatchCancel').hidden, false);
+});
+
+test('opening matchmaking updates the shared radar and detail view without reloading booking', async () => {
+  let viewModelCalls = 0;
+  const page = await createDetailHarness({
+    booking: {
+      ...baseBooking,
+      match_preference: { mode: 'RANDOM' }
+    },
+    matchmakingViewModel: {
+      ...MatchmakingViewModel,
+      getBookingMatchViewModel(booking) {
+        viewModelCalls += 1;
+        return MatchmakingViewModel.getBookingMatchViewModel(booking);
+      }
+    }
+  });
+  assert.equal(page.elements.get('btnMatchOpen').hidden, false);
+  assert.equal(viewModelCalls, 1);
+  await page.elements.get('btnMatchOpen').listeners.get('click')();
+  assert.equal(page.bookingReads, 1);
+  assert.equal(page.elements.get('matchSoon').textContent, 'Đang tìm đối');
+  assert.equal(page.elements.get('radarStatus').textContent, 'ĐANG QUÉT TÌM KIẾM');
+  assert.equal(viewModelCalls, 2);
+});
+
+test('relaxed booking criteria show the relaxed label, retained format and auto-relax is hidden', async () => {
+  const page = await createDetailHarness({
+    booking: {
+      ...baseBooking,
+      match_request: {
+        id: '8',
+        status: 'SEARCHING',
+        search_mode: 'CRITERIA',
+        gender_criterion: 'FEMALE',
+        skill_criterion: 'INTERMEDIATE',
+        format: 'DOUBLES',
+        relaxed: true,
+        cycle_no: 2,
+        auto_relax: true
+      }
+    }
+  });
+
+  assert.equal(page.elements.get('matchCriteriaLabel').hidden, true);
+  assert.equal(page.elements.get('matchCriteriaSummary').hidden, true);
+  assert.equal(page.elements.get('matchRelaxedChip').hidden, false);
+  assert.equal(page.elements.get('matchRelaxedFormat').textContent, 'Thể thức: Đôi');
+  assert.equal(page.elements.get('matchRelaxedNote').hidden, false);
+  assert.equal(page.elements.get('matchAutoRelaxControl').hidden, true);
+});
+
+test('football relaxed booking detail never displays a singles/doubles format', async () => {
+  const page = await createDetailHarness({
+    booking: {
+      ...baseBooking,
+      slots: [{ ...baseBooking.slots[0], sport_type: 'FOOTBALL_MINI' }],
+      match_request: {
+        id: '8',
+        status: 'SEARCHING',
+        search_mode: 'CRITERIA',
+        skill_criterion: 'INTERMEDIATE',
+        format: 'SINGLES',
+        relaxed: true,
+        slots: [{ sport_type: 'FOOTBALL_MINI' }]
+      }
+    }
+  });
+
+  assert.equal(page.elements.get('radarCriteria').textContent, 'Đã nới lỏng tiêu chí');
+  assert.equal(page.elements.get('matchRelaxedFormat').hidden, true);
+  assert.equal(page.elements.get('matchRelaxedFormat').textContent, '');
+});
+
+test('detail auto-relax checkbox saves its state and restores it from the server response', async () => {
+  const page = await createDetailHarness({
+    booking: {
+      ...baseBooking,
+      match_request: {
+        id: '8',
+        status: 'SEARCHING',
+        search_mode: 'CRITERIA',
+        cycle_no: 1,
+        auto_relax: 0
+      }
+    }
+  });
+  const toggle = page.elements.get('matchAutoRelaxToggle');
+
+  assert.equal(page.elements.get('matchAutoRelaxControl').hidden, false);
+  toggle.checked = true;
+  await toggle.listeners.get('change')();
+
+  assert.deepEqual(page.autoRelaxCalls, [{ requestId: '8', enabled: true }]);
+  assert.equal(toggle.checked, true);
+
+  const poll = [...page.intervals.values()].find((timer) => timer.delay === 5000);
+  poll.callback();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(toggle.checked, true);
 });
 
 test('detail polling reuses facility data instead of fetching it every five seconds', async () => {
@@ -412,5 +624,15 @@ test('detail loading errors never expose their technical message', async () => {
   assert.equal(message, 'Không thể hiển thị thông tin đơn đặt sân. Vui lòng tải lại trang.');
   assert.doesNotMatch(message, /Cannot|secret internals|TypeError/);
   assert.ok(page.logs.some((args) => String(args[0]).includes('Không thể tải chi tiết đơn đặt sân')));
+});
+
+test('payment transaction row is omitted unless a real provider reference exists', () => {
+  const detailHtml = fs.readFileSync(
+    path.join(frontendRoot, 'chi-tiet-don-dat-san.html'),
+    'utf8'
+  );
+  assert.match(detailHtml, /id="paymentTransactionRow"[^>]*hidden/);
+  assert.match(pageSource, /elements\.transactionRow\.hidden = true/);
+  assert.doesNotMatch(pageSource, /Chưa có — giao dịch chưa được cấp mã tham chiếu/);
 });
 

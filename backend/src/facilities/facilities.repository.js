@@ -1,12 +1,15 @@
 'use strict';
 
 const { TIME_BANDS, selectableSlotPredicate } = require('./slot-availability');
+const { createMatchRequestSchema } = require('../matchmaking/match-request-schema');
 
 function escapeLike(value) {
   return value.replace(/[!%_]/g, (character) => `!${character}`);
 }
 
-function createFacilitiesRepository(pool) {
+function createFacilitiesRepository(pool, {
+  matchRequestSchema = createMatchRequestSchema(pool)
+} = {}) {
   if (!pool || typeof pool.execute !== 'function') {
     throw new TypeError('A MySQL-compatible pool is required.');
   }
@@ -19,6 +22,7 @@ function createFacilitiesRepository(pool) {
       conditions.push('c.sport_type = ?');
       parameters.push(filters.sport);
     }
+
     if (filters.district) {
       conditions.push('f.district = ?');
       parameters.push(filters.district);
@@ -98,7 +102,12 @@ function createFacilitiesRepository(pool) {
                COUNT(DISTINCT c.id) AS active_court_count,
                 MIN(LEAST(c.price_normal, c.price_peak)) AS price_min,
                 MAX(GREATEST(c.price_normal, c.price_peak)) AS price_max,
-                AVG(c.initial_rating) AS rating,
+                (
+                  SELECT AVG(r.rating)
+                  FROM reviews r
+                  INNER JOIN courts review_court ON review_court.id = r.court_id
+                  WHERE review_court.facility_id = f.id AND r.status = 'VISIBLE'
+                ) AS rating,
                 GROUP_CONCAT(DISTINCT c.sport_type ORDER BY c.sport_type SEPARATOR ',') AS sport_types
          ${query.from}
          ${query.where}
@@ -134,7 +143,17 @@ function createFacilitiesRepository(pool) {
 
       const [courtRows] = await pool.execute(
         `SELECT id, name, sport_type, price_normal, price_peak,
-                survey_price_min, survey_price_max, initial_rating, description, is_active
+                survey_price_min, survey_price_max, description, is_active,
+                (
+                  SELECT AVG(r.rating)
+                  FROM reviews r
+                  WHERE r.court_id = courts.id AND r.status = 'VISIBLE'
+                ) AS average_rating,
+                (
+                  SELECT COUNT(*)
+                  FROM reviews r
+                  WHERE r.court_id = courts.id AND r.status = 'VISIBLE'
+                ) AS review_count
          FROM courts
          WHERE facility_id = ?
          ORDER BY id ASC`,
@@ -143,9 +162,8 @@ function createFacilitiesRepository(pool) {
       return { facility: facilityRows[0], courts: courtRows };
     },
 
-    async findCourtTimeSlots(id, serviceDate) {
-      const [rows] = await pool.execute(
-        `SELECT c.id AS court_id, c.is_active AS court_is_active,
+    async findCourtTimeSlots(id, serviceDate, userId, connection = pool) {
+      const baseSelect = `SELECT c.id AS court_id, c.is_active AS court_is_active,
                 f.is_active AS facility_is_active,
                 f.opening_time, f.closing_time,
                 ts.id, DATE_FORMAT(ts.service_date, '%Y-%m-%d') AS service_date,
@@ -160,15 +178,80 @@ function createFacilitiesRepository(pool) {
                 END AS lock_expired,
                 CASE WHEN ${selectableSlotPredicate('ts', 'c', 'f')}
                      THEN 1 ELSE 0
-                END AS is_selectable
-         FROM courts c
+                END AS is_selectable`;
+      const fromWhere = ` FROM courts c
          INNER JOIN facilities f ON f.id = c.facility_id
          LEFT JOIN time_slots ts
            ON ts.court_id = c.id AND ts.service_date = ?
          WHERE c.id = ?
-         ORDER BY ts.starts_at ASC`,
-        [serviceDate, id]
-      );
+         ORDER BY ts.starts_at ASC`;
+      const matchRequestSelect = `SELECT c.id AS court_id, c.is_active AS court_is_active,
+                f.is_active AS facility_is_active,
+                f.opening_time, f.closing_time,
+                ts.id, DATE_FORMAT(ts.service_date, '%Y-%m-%d') AS service_date,
+                TIME_FORMAT(ts.starts_at, '%H:%i:%s') AS starts_at,
+                TIME_FORMAT(ts.ends_at, '%H:%i:%s') AS ends_at, ts.price,
+                ts.status, ts.lock_expires_at,
+                CASE
+                  WHEN ts.status = 'LOCKED'
+                       AND ts.lock_expires_at IS NOT NULL
+                       AND ts.lock_expires_at <= UTC_TIMESTAMP(3)
+                  THEN 1 ELSE 0
+                END AS lock_expired,
+                CASE WHEN ${selectableSlotPredicate('ts', 'c', 'f')}
+                     THEN 1 ELSE 0
+                END AS is_selectable,
+                mr.id AS match_request_id, mr.search_mode,
+                __RELAXED_EXPR__ AS request_relaxed,
+                mr.gender_criterion, mr.skill_criterion,
+                mr.format, mr.contribution_amount,
+                __CYCLE_ENDS_EXPR__ AS cycle_ends_at,
+                (mr.owner_user_id = ?) AS is_owner,
+                participant.gender AS participant_gender,
+                participant.skill_level AS participant_skill_level
+         FROM courts c
+         INNER JOIN facilities f ON f.id = c.facility_id
+         LEFT JOIN time_slots ts
+           ON ts.court_id = c.id AND ts.service_date = ?
+         LEFT JOIN booking_slots match_bs ON match_bs.time_slot_id = ts.id
+         LEFT JOIN match_requests mr
+           ON mr.booking_id = match_bs.booking_id AND mr.status = 'SEARCHING'
+         LEFT JOIN users participant ON participant.id = ?
+         WHERE c.id = ?
+         ORDER BY ts.starts_at ASC`;
+      let rows;
+      const schema = await matchRequestSchema.getStatus();
+      if (!schema.tableExists || schema.missingRequiredColumns.length > 0) {
+        [rows] = await connection.execute(
+          `${baseSelect}${fromWhere}`,
+          [serviceDate, id]
+        );
+        if (rows.length === 0) return null;
+        return rows;
+      }
+      const relaxedExpression = await matchRequestSchema.columnExpression('relaxed');
+      const cycleEndsExpression = await matchRequestSchema.columnExpression('cycle_ends_at');
+      const cycleEndsAtExpression = cycleEndsExpression === 'mr.cycle_expires_at'
+        ? cycleEndsExpression
+        : `COALESCE(${cycleEndsExpression}, mr.cycle_expires_at)`;
+      try {
+        [rows] = await connection.execute(
+          matchRequestSelect
+            .replace('__RELAXED_EXPR__', relaxedExpression)
+            .replace('__CYCLE_ENDS_EXPR__', cycleEndsAtExpression),
+        [userId, serviceDate, userId, id]
+        );
+      } catch (error) {
+        if (error?.code === 'ER_NO_SUCH_TABLE'
+            && /match_requests/i.test(String(error.message))) {
+          [rows] = await connection.execute(
+            `${baseSelect}${fromWhere}`,
+            [serviceDate, id]
+          );
+        } else {
+          throw error;
+        }
+      }
       if (rows.length === 0) {
         return null;
       }

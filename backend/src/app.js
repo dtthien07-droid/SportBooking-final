@@ -16,6 +16,10 @@ const createRequireAuth = require('./auth/middleware/require-auth');
 const createBookingRepository = require('./bookings/bookings.repository');
 const { createBookingsService } = require('./bookings/bookings.service');
 const createBookingsRouter = require('./bookings/bookings.routes');
+const { createMatchmakingRepository } = require('./matchmaking/matchmaking.repository');
+const { createMatchmakingService } = require('./matchmaking/matchmaking.service');
+const createMatchmakingRouter = require('./matchmaking/matchmaking.routes');
+const { createMatchRequestSchema } = require('./matchmaking/match-request-schema');
 const createAdminRepository = require('./admin/admin.repository');
 const { createAdminService } = require('./admin/admin.service');
 const { createAdminFacilitiesService } = require('./admin/facilities.service');
@@ -26,6 +30,9 @@ const createRequireAdmin = require('./auth/middleware/require-admin');
 const { createNotificationsRepository } = require('./notifications/notifications.repository');
 const { createNotificationsService } = require('./notifications/notifications.service');
 const createNotificationsRouter = require('./notifications/notifications.routes');
+const { createReviewsRepository } = require('./reviews/reviews.repository');
+const { createReviewsService } = require('./reviews/reviews.service');
+const { createReviewsRouter } = require('./reviews/reviews.routes');
 const {
   notifyIncidentCancellation,
   notifyPendingIncidentCancellation
@@ -68,14 +75,27 @@ function createApp({ pool, env = process.env, logger = console } = {}) {
   }
 
   const userRepository = createUserRepository(pool);
-  const facilitiesRepository = createFacilitiesRepository(pool);
   const sessionRepository = createSessionRepository(pool);
   const matchmakingEnabled = String(env.MATCHMAKING_ENABLED || '').trim().toLowerCase() === 'true';
+  const matchRequestSchema = createMatchRequestSchema(pool);
+  const matchmakingRepository = createMatchmakingRepository(pool, { matchRequestSchema });
+  const facilitiesRepository = createFacilitiesRepository(pool, { matchRequestSchema });
+  const matchmakingService = createMatchmakingService(matchmakingRepository, {
+    enabled: matchmakingEnabled,
+    logger,
+    env
+  });
   const authService = createAuthService({ userRepository });
   const profileService = createProfileService({ userRepository, passwords: passwordHelper });
-  const facilitiesService = createFacilitiesService(facilitiesRepository);
+  const facilitiesService = createFacilitiesService(facilitiesRepository, {
+    matchmakingService
+  });
   const bookingsRepository = createBookingRepository(pool);
-  const bookingsService = createBookingsService(bookingsRepository, { matchmakingEnabled });
+  const bookingsService = createBookingsService(bookingsRepository, {
+    matchmakingEnabled,
+    matchmakingService,
+    env
+  });
   const adminRepository = createAdminRepository(pool);
   const adminFacilitiesService = createAdminFacilitiesService(pool);
   const adminSlotsService = createAdminSlotsService(pool);
@@ -84,10 +104,13 @@ function createApp({ pool, env = process.env, logger = console } = {}) {
     bookingsRepository,
     notifyIncidentCancellation,
     notifyPendingIncidentCancellation,
-    writeAudit
+    writeAudit,
+    matchmakingService
   });
   const notificationsRepository = createNotificationsRepository(pool);
   const notificationsService = createNotificationsService(notificationsRepository);
+  const reviewsRepository = createReviewsRepository(pool);
+  const reviewsService = createReviewsService(reviewsRepository, { writeAudit });
   const sessionService = createSessionService({ sessionRepository });
   const cookieName = getCookieName(env);
   const secureCookie = getSecureCookieSetting(env);
@@ -117,13 +140,20 @@ function createApp({ pool, env = process.env, logger = console } = {}) {
   }));
   app.use('/api/v1/users', createProfileRouter({ profileService, requireAuth }));
   app.use('/api/v1/notifications', createNotificationsRouter({ notificationsService, requireAuth }));
+  app.use('/api/v1', createMatchmakingRouter({ matchmakingService, requireAuth, logger }));
   app.use('/api/v1/bookings', createBookingsRouter({ bookingsService, requireAuth }));
+  app.use('/api/v1', createReviewsRouter({
+    reviewsService,
+    requireAuth,
+    requireAdmin
+  }));
   app.use('/api/v1/admin', createAdminRouter({
     adminService,
     adminFacilitiesService,
     adminSlotsService,
     requireAuth,
-    requireAdmin
+    requireAdmin,
+    logger
   }));
   app.use('/api/v1', createFacilitiesRouter({ facilitiesService, requireAuth }));
   app.get('/', (request, response) => {
@@ -155,7 +185,12 @@ function createApp({ pool, env = process.env, logger = console } = {}) {
   }));
 
   app.use((request, response) => {
-    sendError(response, 404, 'NOT_FOUND', 'Không tìm thấy đường dẫn yêu cầu.');
+    sendError(
+      response,
+      404,
+      request.path.startsWith('/api/') ? 'ROUTE_NOT_FOUND' : 'NOT_FOUND',
+      'Không tìm thấy đường dẫn yêu cầu.'
+    );
   });
 
   app.use((error, request, response, next) => {
@@ -194,6 +229,23 @@ function createApp({ pool, env = process.env, logger = console } = {}) {
   });
 
   app.locals.bookingsService = bookingsService;
+  app.locals.matchmakingService = matchmakingService;
+  app.locals.matchmakingEnabled = matchmakingEnabled;
+  if (env.APP_ENV === 'development') {
+    logger.info(
+      `[matchmaking] startup ${new Date().toISOString()} routes: `
+      + 'GET /api/v1/match-config; '
+      + 'GET /api/v1/match-requests; '
+      + 'GET /api/v1/match-requests/mine; '
+      + 'GET /api/v1/match-requests/owned; '
+      + 'GET /api/v1/match-requests/:id; '
+      + 'POST /api/v1/bookings/:id/match-requests; '
+      + 'POST /api/v1/match-requests/:id/join; '
+      + 'PATCH /api/v1/match-requests/:id/auto-relax; '
+      + 'POST /api/v1/match-requests/:id/relax; '
+      + 'POST /api/v1/match-requests/:id/cancel'
+    );
+  }
   return app;
 }
 

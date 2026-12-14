@@ -2,6 +2,8 @@
 
 (() => {
   const state = window.SportBookingHistoryState;
+  const MatchFormat = window.SportBookingMatchmakingFormat;
+  const MatchViewModel = window.SportBookingMatchmakingViewModel;
   const bookingId = new URLSearchParams(window.location.search).get('booking_id');
   const elements = {
     loading: document.getElementById('detail-loading'),
@@ -40,24 +42,60 @@
     ticketStatus: document.getElementById('ticketStatusLabel'),
     paymentTotal: document.getElementById('priceCourtTotal'),
     paymentGrandTotal: document.getElementById('priceFinalTotal'),
-    paymentDue: document.getElementById('priceAmountDue'),
     paymentPaid: document.getElementById('priceDepositPaid'),
     paymentRemaining: document.getElementById('priceRemaining'),
     paymentRefunded: document.getElementById('priceRefunded'),
     paymentStatus: document.getElementById('paymentStatusSubtext'),
     paymentMethod: document.getElementById('paymentMethodText'),
     transactionId: document.getElementById('displayTransactionId'),
+    transactionRow: document.getElementById('paymentTransactionRow'),
     continuePayment: document.getElementById('continuePayment'),
     openTicket: document.getElementById('openTicket'),
     matchmakingSub: document.getElementById('matchmakingSub'),
     matchSoon: document.getElementById('matchSoon'),
+    matchCriteriaLabel: document.getElementById('matchCriteriaLabel'),
+    matchCriteriaSummary: document.getElementById('matchCriteriaSummary'),
+    matchRelaxedChip: document.getElementById('matchRelaxedChip'),
+    matchRelaxedFormat: document.getElementById('matchRelaxedFormat'),
+    matchRelaxedNote: document.getElementById('matchRelaxedNote'),
+    matchAutoRelaxControl: document.getElementById('matchAutoRelaxControl'),
+    matchAutoRelaxToggle: document.getElementById('matchAutoRelaxToggle'),
+    matchDeadline: document.getElementById('matchDeadline'),
+    matchRelaxDeadline: document.getElementById('matchRelaxDeadline'),
+    matchOpponent: document.getElementById('matchOpponent'),
+    matchMessageDetail: document.getElementById('matchMessageDetail'),
+    matchCode: document.getElementById('matchCode'),
+    matchContribution: document.getElementById('matchContribution'),
+    matchCancelledText: document.getElementById('matchStateCancelledText'),
+    matchMessage: document.getElementById('matchMessage'),
+    matchRetry: document.getElementById('matchRetry'),
+    matchOpen: document.getElementById('btnMatchOpen'),
+    matchRelax: document.getElementById('btnMatchRelax'),
+    matchCancel: document.getElementById('btnMatchCancel'),
+    radarStatusLive: document.getElementById('radarStatusLive'),
+    radarStatus: document.getElementById('radarStatus'),
+    radarCountdown: document.getElementById('radarCountdown'),
+    radarCriteria: document.getElementById('radarCriteria'),
+    radarOpponent: document.getElementById('radarOpponent'),
+    radarSchedule: document.getElementById('radarSchedule'),
+    radarCodeRow: document.getElementById('radarCodeRow'),
+    radarCode: document.getElementById('radarCode'),
+    radarError: document.getElementById('radarError'),
+    radarReason: document.getElementById('radarReason'),
+    radarRetry: document.getElementById('radarRetry'),
     cancelAction: document.getElementById('btnOpenCancelFlow'),
     cancelResult: document.getElementById('cancel-result-message')
   };
   let countdownTimer = null;
   let pollTimer = null;
   let loadingRequest = false;
+  let transactionReferenceKey = null;
+  let transactionReferencePromise = null;
   let refreshAfterCurrentRequest = false;
+  let activeMatchRequestId = null;
+  let activeBooking = null;
+  let matchCountdownTimer = null;
+  let matchCountdownRefreshRequested = false;
   const facilityCache = new Map();
   const cancellationDialog = window.SportBookingCancellationDialog.initialize({
     onCancelled: async (_result, message) => {
@@ -80,11 +118,7 @@
 
   function formatMoney(value) {
     if (value === null || value === undefined || value === '') return '--';
-    const amount = String(value);
-    if (!/^(0|[1-9]\d*)$/.test(amount)) {
-      throw new TypeError('Số tiền trong đơn đặt sân không hợp lệ.');
-    }
-    return `${new Intl.NumberFormat('vi-VN').format(BigInt(amount))} đ`;
+    return window.SportBookingTicketData.formatMoney(value);
   }
 
   function formatDate(value) {
@@ -107,6 +141,7 @@
   }
 
   function setText(node, value) {
+    if (!node) return;
     node.textContent = value == null || value === '' ? '--' : String(value);
   }
 
@@ -124,21 +159,6 @@
     if (sport === 'BADMINTON') return { label: 'Cầu lông', icon: 'sports' };
     if (sport === 'PICKLEBALL') return { label: 'Pickleball', icon: 'sports' };
     return { label: '--', icon: 'sports' };
-  }
-
-  function paymentStatusLabel(payment) {
-    if (!payment) return '--';
-    if (payment.status === 'PAID') return 'Đã thanh toán';
-    if (payment.status === 'PENDING') return 'Chờ thanh toán';
-    if (payment.status === 'REFUNDED') return 'Đã hoàn tiền';
-    return String(payment.status);
-  }
-
-  function paymentOptionLabel(payment) {
-    if (!payment) return '--';
-    if (payment.payment_option === 'FULL') return 'Thanh toán toàn bộ';
-    if (payment.payment_option === 'DEPOSIT_50') return 'Đặt cọc 50%';
-    return String(payment.payment_option);
   }
 
   function setExternalLink(link, value) {
@@ -202,17 +222,391 @@
   }
 
   function renderPayment(booking) {
-    const payment = booking.payment;
-    setText(elements.paymentTotal, formatMoney(booking.total_amount));
-    setText(elements.paymentGrandTotal, formatMoney(booking.total_amount));
-    setText(elements.paymentDue, formatMoney(payment?.amount_due));
-    setText(elements.paymentPaid, formatMoney(payment?.paid_amount));
-    setText(elements.paymentRefunded, formatMoney(payment?.refunded_amount));
-    setText(elements.paymentRemaining, formatMoney(booking.amount_due_at_venue));
-    setText(elements.paymentStatus, paymentStatusLabel(payment));
-    setText(elements.paymentMethod, paymentOptionLabel(payment));
-    setText(elements.transactionId, '--');
+    const summary = window.SportBookingPaymentSummary.buildPaymentSummary(booking);
+    setText(elements.paymentTotal, formatMoney(summary.totalAmount));
+    setText(elements.paymentGrandTotal, formatMoney(summary.totalAmount));
+    setText(elements.paymentPaid, formatMoney(summary.paidAmount));
+    setText(elements.paymentRemaining, formatMoney(summary.remainingAmount));
+    setText(elements.paymentRefunded, formatMoney(summary.refundedAmount));
+    setText(elements.paymentStatus, summary.status);
+    elements.paymentStatus.className =
+      `inline-flex w-fit rounded-full px-2 py-1 text-xs font-bold ${summary.statusClass}`;
+    setText(elements.paymentMethod, summary.paymentMethod);
+    loadTransactionReference(booking);
   }
+
+  function loadTransactionReference(booking) {
+    const payment = booking.payment || {};
+    const key = [
+      booking.booking_id,
+      payment.status,
+      payment.paid_amount,
+      payment.refunded_amount
+    ].join(':');
+    if (transactionReferenceKey === key
+        && (transactionReferencePromise || elements.transactionId.textContent !== '')) return;
+    transactionReferenceKey = key;
+    elements.transactionRow.hidden = true;
+    setText(elements.transactionId, '');
+    if (typeof window.SportBookingApi?.getPayments !== 'function') {
+      transactionReferencePromise = null;
+      return;
+    }
+    transactionReferencePromise = Promise.resolve()
+      .then(() => window.SportBookingApi.getPayments(booking.booking_id))
+      .then((result) => {
+        if (transactionReferenceKey !== key) return;
+        const attempts = Array.isArray(result?.attempts) ? result.attempts : [];
+        const reference = attempts
+          .filter((attempt) => attempt.result === 'SUCCEEDED')
+          .sort((left, right) => Number(right.attempt_no) - Number(left.attempt_no))
+          .map((attempt) => String(attempt.provider_reference || '').trim())
+          .find(Boolean);
+        if (reference) {
+          setText(elements.transactionId, reference);
+          elements.transactionRow.hidden = false;
+        } else {
+          setText(elements.transactionId, '');
+          elements.transactionRow.hidden = true;
+        }
+      })
+      .catch((error) => {
+        if (transactionReferenceKey !== key) return;
+        window.console?.warn('Không tải được mã giao dịch của đơn đặt sân.', {
+          code: error?.code || 'PAYMENT_REFERENCE_LOAD_FAILED',
+          status: Number(error?.status) || 0
+        });
+        setText(elements.transactionId, '');
+        elements.transactionRow.hidden = true;
+      })
+      .finally(() => {
+        if (transactionReferenceKey === key) transactionReferencePromise = null;
+      });
+  }
+
+  function formatMatchDeadline(value) {
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return '--';
+    return new Intl.DateTimeFormat('vi-VN', {
+      timeZone: 'Asia/Ho_Chi_Minh',
+      dateStyle: 'short',
+      timeStyle: 'short'
+    }).format(date);
+  }
+
+  function startMatchCountdown(element, deadlineValue, serverTimeValue) {
+    if (matchCountdownTimer) window.clearInterval(matchCountdownTimer);
+    const deadline = new Date(deadlineValue).getTime();
+    const serverTime = new Date(serverTimeValue).getTime();
+    if (!Number.isFinite(deadline) || !Number.isFinite(serverTime)) return;
+    const renderedAt = Date.now();
+    const update = () => {
+      const remaining = deadline - (serverTime + (Date.now() - renderedAt));
+      if (remaining <= 0) {
+        element.textContent = 'Đã hết thời gian';
+        window.clearInterval(matchCountdownTimer);
+        matchCountdownTimer = null;
+        if (!matchCountdownRefreshRequested) {
+          matchCountdownRefreshRequested = true;
+          loadBooking({ quiet: true, forceRefresh: true });
+        }
+        return;
+      }
+      element.textContent = MatchFormat.formatCountdownClock(remaining);
+    };
+    update();
+    matchCountdownTimer = window.setInterval(update, 1000);
+  }
+
+  function showMatchPanel(id) {
+    for (const panel of document.querySelectorAll('#matchmakingSection [id^="matchState"]')) {
+      panel.hidden = panel.id !== id;
+    }
+  }
+
+  function renderMatchmaking(booking) {
+    const view = MatchViewModel.getBookingMatchViewModel(booking);
+    const matchRequest = view.request;
+    activeBooking = booking;
+    elements.matchMessage.hidden = true;
+    elements.matchRetry.hidden = true;
+    elements.matchOpen.hidden = true;
+    elements.matchRelax.hidden = true;
+    elements.matchCancel.hidden = true;
+    elements.radarStatusLive.hidden = true;
+    elements.radarError.hidden = true;
+    elements.radarReason.hidden = true;
+    elements.radarRetry.hidden = true;
+    elements.radarCodeRow.hidden = true;
+    elements.matchCriteriaLabel.hidden = false;
+    elements.matchCriteriaSummary.hidden = false;
+    elements.matchRelaxedChip.hidden = true;
+    elements.matchRelaxedFormat.hidden = true;
+    elements.matchRelaxedNote.hidden = true;
+    elements.matchAutoRelaxControl.hidden = true;
+    elements.matchAutoRelaxToggle.checked = false;
+    matchCountdownRefreshRequested = false;
+    elements.matchOpen.disabled = false;
+    elements.matchRelax.disabled = false;
+    elements.matchCancel.disabled = false;
+    setText(elements.matchmakingSub, 'Trạng thái ghép đối được cập nhật tự động.');
+    setText(elements.radarStatus, 'Chưa có yêu cầu');
+    setText(elements.radarCountdown, '--:--');
+    setText(elements.radarCriteria, '--');
+    setText(elements.radarOpponent, '--');
+    setText(elements.radarSchedule, '--');
+    setText(elements.radarCode, '--');
+    if (matchCountdownTimer) window.clearInterval(matchCountdownTimer);
+    matchCountdownTimer = null;
+    activeMatchRequestId = matchRequest?.id || null;
+
+    const slots = Array.isArray(booking.slots) ? booking.slots : [];
+    if (slots.length > 0) {
+      setText(elements.radarSchedule, slots.map((slot) => (
+        `${MatchFormat.formatDateVi(slot.service_date)} · ${
+          MatchFormat.formatTimeRange(slot.starts_at, slot.ends_at)
+        }`
+      )).join(', '));
+    }
+
+    if (['lead-time', 'schema-error', 'error'].includes(view.state)) {
+      const error = {
+        code: matchRequest.creation_error,
+        details: { min_lead_minutes: view.minLeadMinutes }
+      };
+      const message = window.SportBookingMatchmakingApi.getUserFacingErrorMessage(
+        error,
+        view.minLeadMinutes
+      );
+      setText(elements.matchSoon, view.state === 'lead-time'
+        ? 'Chưa đủ thời gian'
+        : view.state === 'schema-error'
+          ? 'Hệ thống tìm đối đang được cập nhật'
+          : 'Không tải được thông tin tìm đối');
+      setText(elements.radarStatus, 'Chưa thể cập nhật trạng thái');
+      setText(elements.radarError, message);
+      setText(elements.matchMessage, message);
+      elements.radarError.hidden = false;
+      elements.matchMessage.hidden = false;
+      elements.radarRetry.hidden = !view.showRetry;
+      elements.matchRetry.hidden = !view.showRetry;
+      showMatchPanel('');
+      return;
+    }
+
+    if (view.state === 'ready-to-open' || view.state === 'booking-not-ready' || view.state === 'unavailable') {
+      const reason = view.reason || 'Chưa có yêu cầu';
+      setText(elements.matchSoon, reason);
+      setText(elements.radarStatus, view.canOpen ? 'Chưa mở tìm đối' : 'Chưa thể mở tìm đối');
+      if (!view.canOpen) {
+        setText(elements.radarReason, reason);
+        elements.radarReason.hidden = false;
+      }
+      const preference = booking.match_preference;
+      if (preference) {
+        setText(elements.radarCriteria, [
+          MatchFormat.modeLabel(preference.mode),
+          preference.gender && preference.gender !== 'ANY'
+            ? `Giới tính: ${MatchFormat.genderLabel(preference.gender)}` : null,
+          preference.skill
+            ? `${booking.slots?.[0]?.sport_type === 'FOOTBALL_MINI' ? 'Trình độ đội' : 'Trình độ'}: ${MatchFormat.levelLabel(preference.skill)}`
+            : null,
+          preference.format && booking.slots?.[0]?.sport_type !== 'FOOTBALL_MINI'
+            ? `Thể thức: ${MatchFormat.formatLabel(preference.format)}` : null
+        ].filter(Boolean).join(' · ') || '--');
+      }
+      showMatchPanel('');
+      elements.matchOpen.hidden = !view.canOpen;
+      return;
+    }
+
+    const criteria = view.criteriaLabel === 'Ngẫu nhiên'
+      ? 'Ngẫu nhiên'
+      : view.criteriaLabel === 'Đã nới lỏng tiêu chí'
+        ? 'Đã nới lỏng tiêu chí'
+        : [
+          MatchFormat.modeLabel(matchRequest.search_mode),
+          matchRequest.gender_criterion && matchRequest.gender_criterion !== 'ANY'
+            ? `Giới tính: ${MatchFormat.genderLabel(matchRequest.gender_criterion)}` : null,
+          matchRequest.skill_criterion
+            ? `${matchRequest.slots?.[0]?.sport_type === 'FOOTBALL_MINI' ? 'Trình độ đội' : 'Trình độ'}: ${MatchFormat.levelLabel(matchRequest.skill_criterion)}` : null,
+          matchRequest.format && matchRequest.slots?.[0]?.sport_type !== 'FOOTBALL_MINI'
+            ? `Thể thức: ${MatchFormat.formatLabel(matchRequest.format)}` : null
+        ].filter(Boolean).join(' · ');
+    setText(elements.radarCriteria, criteria || '--');
+    setText(elements.radarOpponent, view.state === 'MATCHED'
+      ? MatchFormat.shortName(matchRequest.opponent?.full_name)
+      : 'Chưa ghép được');
+    if (matchRequest.status_reason) {
+      setText(elements.radarReason, matchRequest.status_reason);
+      elements.radarReason.hidden = false;
+    }
+
+    if (view.state === 'SEARCHING') {
+      setText(elements.matchSoon, MatchFormat.statusLabel('SEARCHING'));
+      setText(elements.radarStatus, 'ĐANG QUÉT TÌM KIẾM');
+      elements.radarStatusLive.hidden = false;
+      if (matchRequest.search_mode !== 'RANDOM' && Boolean(Number(matchRequest.relaxed))) {
+        elements.matchCriteriaLabel.hidden = true;
+        elements.matchCriteriaSummary.hidden = true;
+        elements.matchRelaxedChip.hidden = false;
+        const hasVisibleFormat = matchRequest.format
+          && matchRequest.slots?.[0]?.sport_type !== 'FOOTBALL_MINI';
+        elements.matchRelaxedFormat.hidden = !hasVisibleFormat;
+        elements.matchRelaxedNote.hidden = false;
+        if (hasVisibleFormat) {
+          setText(
+            elements.matchRelaxedFormat,
+            `Thể thức: ${MatchFormat.formatLabel(matchRequest.format)}`
+          );
+        }
+      } else {
+        setText(elements.matchCriteriaSummary, criteria);
+        elements.matchAutoRelaxControl.hidden = !(
+          matchRequest.search_mode === 'CRITERIA'
+          && Number(matchRequest.cycle_no) === 1
+        );
+        elements.matchAutoRelaxToggle.checked = Boolean(Number(matchRequest.auto_relax));
+      }
+      setText(elements.matchDeadline, `Chu kỳ hiện tại kết thúc lúc ${formatMatchDeadline(matchRequest.cycle_expires_at)}.`);
+      startMatchCountdown(elements.radarCountdown, matchRequest.cycle_expires_at, matchRequest.server_time);
+      showMatchPanel('matchStateFinding');
+      elements.matchCancel.hidden = false;
+      return;
+    }
+    if (view.state === 'WAITING_RELAX') {
+      setText(elements.matchSoon, MatchFormat.statusLabel('WAITING_RELAX'));
+      setText(elements.radarStatus, 'ĐANG CHỜ NỚI LỎNG TIÊU CHÍ');
+      setText(elements.matchRelaxDeadline, `Có thể nới lỏng đến ${formatMatchDeadline(matchRequest.relax_decision_expires_at)}.`);
+      startMatchCountdown(elements.radarCountdown, matchRequest.relax_decision_expires_at, matchRequest.server_time);
+      showMatchPanel('matchStateWaiting');
+      elements.matchRelax.hidden = false;
+      elements.matchCancel.hidden = false;
+      return;
+    }
+    if (view.state === 'MATCHED') {
+      setText(elements.matchSoon, MatchFormat.statusLabel('MATCHED'));
+      setText(elements.radarStatus, 'ĐÃ TÌM THẤY ĐỐI THỦ');
+      setText(elements.radarCode, matchRequest.match_code || '--');
+      elements.radarCodeRow.hidden = false;
+      setText(elements.matchOpponent, [
+        MatchFormat.shortName(matchRequest.opponent?.full_name),
+        matchRequest.opponent?.skill_level
+          ? `${activeBooking?.slots?.[0]?.sport_type === 'FOOTBALL_MINI' ? 'Trình độ đội' : 'Trình độ'}: ${MatchFormat.levelLabel(matchRequest.opponent.skill_level)}`
+          : null,
+        matchRequest.opponent?.gender
+          ? `Giới tính: ${MatchFormat.genderLabel(matchRequest.opponent.gender)}`
+          : null
+      ].filter(Boolean).join(' · '));
+      setText(elements.matchMessageDetail, matchRequest.message || 'Không có lời nhắn.');
+      setText(elements.matchCode, matchRequest.match_code || '--');
+      setText(elements.matchContribution, formatMoney(matchRequest.contribution_amount));
+      showMatchPanel('matchStateMatched');
+      return;
+    }
+    if (view.state === 'CANCELLED') {
+      setText(elements.matchSoon, MatchFormat.statusLabel('CANCELLED'));
+      setText(elements.radarStatus, 'ĐÃ HỦY YÊU CẦU');
+      setText(elements.radarReason, view.cancellationReason);
+      elements.radarReason.hidden = false;
+      setText(elements.matchMessage, view.cancellationReason);
+      elements.matchMessage.hidden = false;
+      setText(elements.matchCancelledText, view.cancellationReason);
+      showMatchPanel('matchStateCancelled');
+      return;
+    }
+    if (view.state === 'EXPIRED') {
+      setText(elements.matchSoon, MatchFormat.statusLabel('EXPIRED'));
+      setText(elements.radarStatus, 'ĐÃ HẾT THỜI GIAN TÌM ĐỐI');
+      setText(elements.radarReason,
+        'Hết thời gian tìm đối mà chưa có người ghép. Đặt sân của bạn vẫn giữ nguyên.');
+      elements.radarReason.hidden = false;
+      showMatchPanel('matchStateExpired');
+      return;
+    }
+    setText(elements.matchSoon, 'Không thể xác định trạng thái');
+    setText(elements.radarStatus, 'Không thể xác định trạng thái');
+    const message = 'Không tải được thông tin tìm đối';
+    setText(elements.radarError, message);
+    setText(elements.matchMessage, message);
+    elements.radarError.hidden = false;
+    elements.matchMessage.hidden = false;
+    elements.radarRetry.hidden = false;
+    elements.matchRetry.hidden = false;
+    showMatchPanel('');
+  }
+
+  async function runMatchAction(button, action, loadingLabel = null, updateInPlace = false) {
+    if (button.disabled) return;
+    const originalLabel = button.textContent;
+    button.disabled = true;
+    if (loadingLabel) button.textContent = loadingLabel;
+    elements.matchMessage.hidden = true;
+    try {
+      const result = await action();
+      if (updateInPlace && result?.match_request && activeBooking) {
+        activeBooking = {
+          ...activeBooking,
+          match_request: {
+            ...result.match_request,
+            server_time: result.server_time || result.match_request.server_time
+          }
+        };
+        renderMatchmaking(activeBooking);
+      } else {
+        await loadBooking({ quiet: true, forceRefresh: true });
+      }
+    } catch (error) {
+      setText(
+        elements.matchMessage,
+        window.SportBookingMatchmakingApi.getUserFacingErrorMessage(
+          error,
+          error?.details?.min_lead_minutes
+        )
+      );
+      elements.matchMessage.hidden = false;
+    } finally {
+      button.disabled = false;
+      button.textContent = originalLabel;
+    }
+  }
+
+  elements.matchOpen.addEventListener('click', () => runMatchAction(
+    elements.matchOpen,
+    () => window.SportBookingMatchmakingApi.openForBooking(bookingId),
+    'Đang gửi yêu cầu...',
+    true
+  ));
+  elements.matchRelax.addEventListener('click', () => runMatchAction(
+    elements.matchRelax,
+    () => window.SportBookingMatchmakingApi.relaxRequest(activeMatchRequestId)
+  ));
+  elements.matchAutoRelaxToggle.addEventListener('change', async () => {
+    if (!activeMatchRequestId || elements.matchAutoRelaxToggle.disabled) return;
+    const enabled = elements.matchAutoRelaxToggle.checked;
+    elements.matchAutoRelaxToggle.disabled = true;
+    elements.matchMessage.hidden = true;
+    try {
+      await window.SportBookingMatchmakingApi.setAutoRelax(
+        activeMatchRequestId,
+        enabled
+      );
+      await loadBooking({ quiet: true, forceRefresh: true });
+    } catch (error) {
+      elements.matchAutoRelaxToggle.checked = !enabled;
+      elements.matchMessage.textContent =
+        window.SportBookingMatchmakingApi.getUserFacingErrorMessage(error);
+      elements.matchMessage.hidden = false;
+    } finally {
+      elements.matchAutoRelaxToggle.disabled = false;
+    }
+  });
+  elements.matchCancel.addEventListener('click', () => {
+    if (!window.confirm('Hủy yêu cầu tìm đối? Booking và thanh toán sẽ không bị hủy.')) return;
+    runMatchAction(elements.matchCancel, () => (
+      window.SportBookingMatchmakingApi.cancelRequest(activeMatchRequestId)
+    ));
+  });
 
   function renderTicketAndActions(booking, presentation, facilityData) {
     const ticketPresentation = presentation.ticketPresentation;
@@ -224,16 +618,8 @@
     elements.pendingNotice.hidden = presentation.action !== 'continue-payment';
     elements.continuePayment.hidden = presentation.action !== 'continue-payment';
     elements.openTicket.hidden = presentation.action !== 'view-ticket';
-    elements.matchmakingSub.textContent = 'Tính năng tìm đối · Sắp có';
-    elements.matchSoon.textContent = 'Tìm đối · Sắp có';
-    for (const statePanel of document.querySelectorAll('[id^="matchState"]')) {
-      statePanel.hidden = true;
-    }
-    for (const button of document.querySelectorAll('#matchmakingSection button')) {
-      button.disabled = true;
-      button.title = 'Sắp có';
-      button.classList.add('cursor-not-allowed', 'opacity-60');
-    }
+    renderMatchmaking(booking);
+    activeMatchRequestId = booking.match_request?.id || null;
 
     if (presentation.action === 'continue-payment') {
       elements.continuePayment.href = presentation.href;
@@ -427,6 +813,8 @@
   }
 
   elements.retry.addEventListener('click', () => loadBooking());
+  elements.matchRetry.addEventListener('click', () => loadBooking({ quiet: true, forceRefresh: true }));
+  elements.radarRetry.addEventListener('click', () => loadBooking({ quiet: true, forceRefresh: true }));
   elements.ticketQrRetry.addEventListener('click', () => window.location.reload());
   elements.cancelAction.addEventListener('click', () => cancellationDialog.open(bookingId));
   document.addEventListener('visibilitychange', () => {

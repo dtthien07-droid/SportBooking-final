@@ -12,6 +12,7 @@
   <script src="/admin/admin-shell.js" defer></script>
   <script src="/admin/export-download.js" defer></script>
   <script src="/admin/admin-api.js" defer></script>
+  <script src="/reviews/reviews-api.js" defer></script>
   <script src="/admin/facilities-state.js" defer></script>
   <script src="/shared/header-state.js" defer></script>
   <script src="/shared/header.js" defer></script>
@@ -215,7 +216,7 @@
     <aside class="admin-sidebar">
       <nav class="admin-sidebar__nav" aria-label="Điều hướng quản trị" data-admin-sidebar></nav>
     </aside>
-    <div class="admin-main admin-main--mockup"><main class="w-full pt-16 bg-surface px-space-lg py-space-lg flex-1"><div class="flex flex-col w-full gap-space-lg relative">
+    <div class="admin-main admin-main--mockup"><main data-admin-view="facilities" class="w-full pt-16 bg-surface px-space-lg py-space-lg flex-1"><div class="flex flex-col w-full gap-space-lg relative">
 <!-- Header Action & Filter Panel -->
 <div class="p-space-lg rounded-xl bg-surface-container-lowest shadow-sm flex flex-col gap-space-md">
 <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-space-md">
@@ -824,7 +825,92 @@
 </div>
 </div>
 </div>
-</main></div><main hidden class="admin-main admin-legacy-bindings">
+ </main>
+<section data-admin-view="reviews" hidden class="w-full pt-16 bg-surface px-space-lg py-space-lg flex-1 flex flex-col gap-space-lg">
+  <header class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
+    <div>
+      <p class="font-label-sm text-label-sm text-primary uppercase tracking-wider">Quản trị hệ thống</p>
+      <h1 class="font-headline-lg text-headline-lg text-on-surface">Quản lý đánh giá</h1>
+      <p class="font-body-sm text-body-sm text-on-surface-variant mt-1">Xem đánh giá của tất cả sân. Nội dung do người chơi tạo và chỉnh sửa.</p>
+    </div>
+    <button id="reviewAdminRefresh" type="button" class="px-space-md py-2.5 rounded-xl bg-surface-container-lowest border border-outline-variant/50 text-on-surface font-label-md text-label-md hover:bg-surface-container-low">Tải lại</button>
+  </header>
+  <div class="grid grid-cols-1 sm:grid-cols-3 gap-space-md" aria-label="Thống kê đánh giá">
+    <article class="p-space-md rounded-xl bg-surface-container-lowest shadow-sm">
+      <p class="font-label-sm text-label-sm text-on-surface-variant">Tổng đánh giá phù hợp</p>
+      <p id="reviewStatsTotal" class="mt-1 font-headline-lg text-headline-lg text-on-surface" aria-live="polite">—</p>
+      <p class="font-body-sm text-body-sm text-on-surface-variant">Theo bộ lọc hiện tại</p>
+    </article>
+    <article class="p-space-md rounded-xl bg-surface-container-lowest shadow-sm">
+      <p class="font-label-sm text-label-sm text-on-surface-variant">Điểm trung bình</p>
+      <p id="reviewStatsAverage" class="mt-1 font-headline-lg text-headline-lg text-on-surface" aria-live="polite">—</p>
+      <p class="font-body-sm text-body-sm text-on-surface-variant">Trong trang đang hiển thị</p>
+    </article>
+    <article class="p-space-md rounded-xl bg-surface-container-lowest shadow-sm">
+      <p class="font-label-sm text-label-sm text-on-surface-variant">Trạng thái trên trang</p>
+      <p id="reviewStatsStatus" class="mt-1 font-headline-md text-headline-md text-on-surface" aria-live="polite">—</p>
+      <p class="font-body-sm text-body-sm text-on-surface-variant">Đang hiển thị · Đã ẩn</p>
+    </article>
+  </div>
+  <section class="p-space-lg rounded-xl bg-surface-container-lowest shadow-sm flex flex-col gap-space-md" aria-label="Bộ lọc đánh giá">
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-space-md">
+      <label class="flex flex-col gap-1 font-label-sm text-label-sm text-on-surface-variant">
+        Cơ sở / Sân
+        <select id="reviewFacilityCourtFilter" class="w-full rounded-xl border-outline-variant bg-surface px-3 py-2.5 font-body-sm text-body-sm text-on-surface" disabled>
+          <option value="">Đang tải danh sách sân...</option>
+        </select>
+      </label>
+      <label class="flex flex-col gap-1 font-label-sm text-label-sm text-on-surface-variant">
+        Số sao
+        <select id="reviewRatingFilter" class="w-full rounded-xl border-outline-variant bg-surface px-3 py-2.5 font-body-sm text-body-sm text-on-surface">
+          <option value="">Tất cả số sao</option>
+          <option value="5">5 sao</option>
+          <option value="4">4 sao</option>
+          <option value="3">3 sao</option>
+          <option value="2">2 sao</option>
+          <option value="1">1 sao</option>
+        </select>
+      </label>
+    </div>
+    <div class="flex flex-wrap items-center justify-between gap-space-sm">
+      <label class="flex items-center gap-2 font-body-sm text-body-sm text-on-surface-variant" for="reviewStatusFilter">
+        Trạng thái
+        <select id="reviewStatusFilter" class="rounded-lg border-outline-variant bg-surface px-2.5 py-2 font-body-sm text-body-sm text-on-surface">
+          <option value="">Tất cả</option>
+          <option value="VISIBLE">Đang hiển thị</option>
+          <option value="HIDDEN">Đã ẩn</option>
+        </select>
+      </label>
+      <p id="reviewAdminMessage" class="font-body-sm text-body-sm text-on-surface-variant" role="status" aria-live="polite">Đang tải đánh giá...</p>
+    </div>
+    <p id="reviewFacilityMessage" class="font-body-sm text-body-sm text-error" role="status" aria-live="polite"></p>
+  </section>
+  <div class="rounded-xl bg-surface-container-lowest shadow-sm overflow-hidden">
+    <div class="overflow-x-auto">
+      <table class="w-full min-w-[900px] text-left border-collapse">
+        <thead class="bg-surface-container-high/60 font-label-sm text-label-sm text-on-surface-variant">
+          <tr>
+            <th class="py-3 px-space-md" scope="col">Cơ sở</th>
+            <th class="py-3 px-space-md" scope="col">Sân</th>
+            <th class="py-3 px-space-md" scope="col">Số sao</th>
+            <th class="py-3 px-space-md" scope="col">Nhận xét</th>
+            <th class="py-3 px-space-md" scope="col">Ngày đánh giá</th>
+            <th class="py-3 px-space-md" scope="col">Tên hiển thị</th>
+            <th class="py-3 px-space-md" scope="col">Trạng thái</th>
+            <th class="py-3 px-space-md text-right" scope="col">Thao tác</th>
+          </tr>
+        </thead>
+        <tbody id="reviewAdminRows" class="divide-y divide-outline-variant/40 font-body-sm text-body-sm"></tbody>
+      </table>
+    </div>
+    <footer class="p-space-md bg-surface-container-low flex items-center justify-between gap-space-sm">
+      <button id="reviewAdminPrevious" type="button" class="px-3 py-2 rounded-lg bg-surface-container-lowest border border-outline-variant/50 text-on-surface-variant disabled:opacity-50" disabled>Trước</button>
+      <span id="reviewAdminPageLabel" class="font-body-sm text-body-sm text-on-surface-variant" aria-live="polite">Trang 1/1</span>
+      <button id="reviewAdminNext" type="button" class="px-3 py-2 rounded-lg bg-surface-container-lowest border border-outline-variant/50 text-on-surface-variant disabled:opacity-50" disabled>Sau</button>
+    </footer>
+  </div>
+</section>
+</div><main hidden class="admin-main admin-legacy-bindings">
       <section class="admin-section" aria-labelledby="facilitiesTitle">
         <div class="admin-section__heading">
           <div>

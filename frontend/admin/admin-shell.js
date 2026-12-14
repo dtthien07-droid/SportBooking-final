@@ -9,7 +9,15 @@
     { key: 'overview', label: 'Tổng quan', href: '/quan-tri-tong-quan.html', icon: 'grid_view' },
     { key: 'bookings', label: 'Đơn đặt sân', href: '/quan-tri.html', icon: 'event_available' },
     { key: 'users', label: 'Người dùng', href: '/quan-tri-nguoi-dung.html', icon: 'group_add' },
-    { key: 'facilities', label: 'Cơ sở & Sân', href: '/quan-tri-san.html', icon: 'stadium' },
+    {
+      key: 'facilities',
+      label: 'Cơ sở & Sân',
+      href: '/quan-tri-san.html',
+      icon: 'stadium',
+      children: [
+        { key: 'reviews', label: 'Quản lý đánh giá', href: '/quan-tri-san.html?view=reviews' }
+      ]
+    },
     { key: 'slots', label: 'Khung giờ & Giá', href: '/quan-tri-khung-gio-gia.html', icon: 'schedule' }
   ]);
   const RETRY_DELAYS = Object.freeze([10000, 20000, 30000]);
@@ -34,6 +42,7 @@
     list.className = 'admin-sidebar__list';
     for (const item of NAVIGATION) {
       const row = pageDocument.createElement('li');
+      if (item.children) row.classList.add('admin-sidebar__item--nested');
       const link = pageDocument.createElement('a');
       link.className = `admin-sidebar__link${active === item.key ? ' is-active' : ''}`;
       link.href = item.href;
@@ -47,11 +56,39 @@
       label.textContent = item.label;
       link.append(icon, label);
       row.append(link);
+      if (item.children) {
+        const sublist = pageDocument.createElement('ul');
+        sublist.className = 'admin-sidebar__sublist';
+        for (const child of item.children) {
+          const childRow = pageDocument.createElement('li');
+          const childLink = pageDocument.createElement('a');
+          childLink.className = `admin-sidebar__sublink${active === child.key ? ' is-active' : ''}`;
+          childLink.href = child.href;
+          childLink.dataset.adminNav = child.key;
+          if (active === child.key) childLink.setAttribute('aria-current', 'page');
+          const childLabel = pageDocument.createElement('span');
+          childLabel.textContent = child.label;
+          childLink.append(childLabel);
+          childRow.append(childLink);
+          sublist.append(childRow);
+        }
+        row.append(sublist);
+      }
       list.append(row);
     }
 
     navigation.replaceChildren(list);
     pageDocument.defaultView?.SportBookingIcons?.renderAll?.(navigation);
+  }
+
+  function setActiveAdminNav(active, pageDocument = globalThis.document) {
+    if (!pageDocument) throw new TypeError('Cần tài liệu trang quản trị.');
+    for (const link of pageDocument.querySelectorAll('[data-admin-nav]')) {
+      const selected = link.dataset.adminNav === active;
+      link.classList.toggle('is-active', selected);
+      if (selected) link.setAttribute('aria-current', 'page');
+      else link.removeAttribute('aria-current');
+    }
   }
 
   async function authorizeAdmin({
@@ -219,5 +256,12 @@
     status.textContent = label;
   }
 
-  return { authorizeAdmin, getRetryDelay, mountAdminShell, mountSyncStatus, startPolling };
+  return {
+    authorizeAdmin,
+    getRetryDelay,
+    mountAdminShell,
+    mountSyncStatus,
+    setActiveAdminNav,
+    startPolling
+  };
 }));

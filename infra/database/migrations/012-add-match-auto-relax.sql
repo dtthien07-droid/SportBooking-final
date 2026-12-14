@@ -1,0 +1,2 @@
+ALTER TABLE match_requests
+  ADD COLUMN auto_relax BOOLEAN NOT NULL DEFAULT FALSE;

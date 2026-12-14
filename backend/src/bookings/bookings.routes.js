@@ -59,7 +59,11 @@ function createBookingsRouter({ bookingsService, requireAuth }) {
   );
 
   router.get('/:id', requireAuth, async (request, response) => {
-    const booking = await bookingsService.getBooking(request.auth.user, request.params.id);
+    const booking = await bookingsService.getBooking(
+      request.auth.user,
+      request.params.id,
+      request.requestId
+    );
     response.set('Cache-Control', 'no-store');
     response.json(booking);
   });
@@ -68,7 +72,8 @@ function createBookingsRouter({ bookingsService, requireAuth }) {
     const booking = await bookingsService.cancelBooking(
       request.auth.user.id,
       request.params.id,
-      request.body
+      request.body,
+      request.requestId
     );
     response.json(booking);
   });
@@ -77,7 +82,8 @@ function createBookingsRouter({ bookingsService, requireAuth }) {
     const result = await bookingsService.createPaymentAttempt(
       request.auth.user,
       request.params.id,
-      request.body
+      request.body,
+      request.requestId
     );
     response.status(201).json(result);
   });

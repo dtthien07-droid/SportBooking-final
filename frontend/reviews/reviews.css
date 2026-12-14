@@ -1,0 +1,107 @@
+.review-section {
+  border-color: #f0dfa5 !important;
+}
+
+.review-section__icon,
+.review-stars,
+.review-score {
+  color: #b77900 !important;
+}
+
+.review-rating-badge {
+  border: 1px solid #e5a900;
+  background: #fff4cc;
+  color: #7a4d00;
+}
+
+.review-rating-badge svg {
+  color: #b77900 !important;
+}
+
+.review-score-card {
+  border: 1px solid #f0dfa5;
+  background: #fff4cc !important;
+}
+
+.review-review-card {
+  border-color: #f0dfa5 !important;
+  background: #fff9e8;
+}
+
+.review-action,
+.review-submit {
+  border: 1px solid #b77900;
+  background: #e5a900;
+  color: #251900;
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
+}
+
+.review-action:hover:not(:disabled),
+.review-submit:hover:not(:disabled) {
+  background: #b77900;
+  color: #fff;
+  box-shadow: 0 3px 10px rgb(183 121 0 / 20%);
+  transform: translateY(-1px);
+}
+
+.review-action:focus-visible,
+.review-submit:focus-visible,
+.review-form select:focus-visible,
+.review-form textarea:focus-visible {
+  outline: 3px solid rgb(183 121 0 / 45%);
+  outline-offset: 2px;
+}
+
+.review-action:active:not(:disabled),
+.review-submit:active:not(:disabled) {
+  background: #8d5c00;
+  color: #fff;
+  transform: translateY(0);
+}
+
+.review-action:disabled,
+.review-submit:disabled {
+  border-color: #d7c89f;
+  background: #fff4cc;
+  color: #786b4a;
+  cursor: not-allowed;
+  opacity: 0.78;
+  box-shadow: none;
+  transform: none;
+}
+
+.review-modal-panel {
+  border: 1px solid #f0dfa5;
+}
+
+.review-form select,
+.review-form textarea {
+  border-color: #e8d9ad;
+}
+
+.review-pagination-button {
+  border-color: #e8d9ad !important;
+  color: #7a4d00 !important;
+}
+
+.review-pagination-button:hover:not(:disabled) {
+  background: #fff4cc !important;
+}
+
+.review-pagination-button:disabled {
+  color: #786b4a !important;
+  cursor: not-allowed;
+  opacity: 0.62;
+}
+
+@media (max-width: 640px) {
+  .review-modal {
+    padding: 0.75rem;
+  }
+
+  .review-modal-panel {
+    max-height: calc(100dvh - 1.5rem);
+    overflow-y: auto;
+  }
+}

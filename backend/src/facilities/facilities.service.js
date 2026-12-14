@@ -122,7 +122,9 @@ function formatCourt(row) {
     price_peak: row.price_peak,
     survey_price_min: row.survey_price_min,
     survey_price_max: row.survey_price_max,
-    rating: row.initial_rating,
+    rating: row.average_rating === null || row.average_rating === undefined
+      ? null
+      : Number(Number(row.average_rating).toFixed(1)),
     description: row.description,
     is_active: Number(row.is_active) === 1
   };
@@ -154,7 +156,7 @@ function getAvailability(row) {
   return { status, is_selectable: true, unavailable_reason: null };
 }
 
-function createFacilitiesService(repository) {
+function createFacilitiesService(repository, { matchmakingService = null } = {}) {
   return {
     async listFacilities(query) {
       const sport = parseOptionalText(query.sport, 'sport', 40);
@@ -211,10 +213,22 @@ function createFacilitiesService(repository) {
       };
     },
 
-    async getCourtTimeSlots(value, dateValue) {
+    async getCourtTimeSlots(value, dateValue, userId) {
       const id = parseId(value);
       const serviceDate = parseServiceDate(dateValue);
-      const rows = await repository.findCourtTimeSlots(id, serviceDate);
+      const readTimeSlots = (connection) => repository.findCourtTimeSlots(
+        id,
+        serviceDate,
+        userId,
+        connection || undefined
+      );
+      const rows = matchmakingService?.withDueTransitionsForCourtDate
+        ? await matchmakingService.withDueTransitionsForCourtDate(
+          id,
+          serviceDate,
+          readTimeSlots
+        )
+        : await readTimeSlots(undefined);
       if (!rows) {
         throw requestError(404, 'COURT_NOT_FOUND', 'The court was not found.');
       }
@@ -224,15 +238,73 @@ function createFacilitiesService(repository) {
         .filter((row) => row.id !== null
           && (openingTime === null || formatTime(row.starts_at) >= openingTime)
           && (closingTime === null || formatTime(row.ends_at) <= closingTime))
-        .map((row) => ({
-          id: row.id,
-          court_id: row.court_id,
-          service_date: serviceDate,
-          starts_at: formatTime(row.starts_at),
-          ends_at: formatTime(row.ends_at),
-          price: row.price,
-          ...getAvailability(row)
-        }));
+        .map((row) => {
+         const slot = {
+           id: row.id,
+           court_id: row.court_id,
+           service_date: serviceDate,
+           starts_at: formatTime(row.starts_at),
+           ends_at: formatTime(row.ends_at),
+           price: row.price,
+           ...getAvailability(row)
+         };
+         if (row.status === 'BOOKED' && row.match_request_id) {
+           let criteriaMismatchReason = null;
+           if (!Number(row.request_relaxed)
+               && row.search_mode === 'CRITERIA'
+               && row.gender_criterion && row.gender_criterion !== 'ANY') {
+             if (!row.participant_gender) {
+               criteriaMismatchReason = 'Cập nhật giới tính trong hồ sơ để xin ghép.';
+             } else if (row.participant_gender !== row.gender_criterion) {
+               const required = { MALE: 'Nam', FEMALE: 'Nữ' }[row.gender_criterion];
+               const actual = {
+                 MALE: 'Nam',
+                 FEMALE: 'Nữ',
+                 OTHER: 'Khác'
+               }[row.participant_gender];
+               criteriaMismatchReason =
+                 `Trận này yêu cầu giới tính ${required}, hồ sơ của bạn là ${actual}.`;
+             }
+           }
+           if (!criteriaMismatchReason && !Number(row.request_relaxed)
+               && row.search_mode === 'CRITERIA'
+               && row.skill_criterion) {
+             if (!row.participant_skill_level) {
+               criteriaMismatchReason = 'Cập nhật trình độ trong hồ sơ để xin ghép.';
+             } else if (row.participant_skill_level !== row.skill_criterion) {
+               const required = {
+                 BEGINNER: 'Mới chơi',
+                 INTERMEDIATE: 'Trung bình',
+                 GOOD: 'Khá'
+               }[row.skill_criterion];
+               const actual = {
+                 BEGINNER: 'Mới chơi',
+                 INTERMEDIATE: 'Trung bình',
+                 GOOD: 'Khá'
+               }[row.participant_skill_level];
+               criteriaMismatchReason =
+                 `Trận này yêu cầu trình độ ${required}, hồ sơ của bạn là ${actual}.`;
+             }
+           }
+           const joinBlockReason = Number(row.is_owner) === 1
+             ? 'Đơn của bạn · đang tìm đối'
+             : criteriaMismatchReason
+               ? criteriaMismatchReason
+               : null;
+           slot.match_request = {
+             id: String(row.match_request_id),
+             mode: row.search_mode,
+             skill: row.skill_criterion,
+             format: row.format,
+             contribution_amount: String(row.contribution_amount),
+             cycle_ends_at: row.cycle_ends_at,
+             can_join: !Boolean(Number(row.is_owner)) && !criteriaMismatchReason,
+             join_block_reason: joinBlockReason,
+             is_owner: Boolean(Number(row.is_owner))
+           };
+         }
+         return slot;
+        });
       return {
         court_id: rows[0].court_id,
         service_date: serviceDate,

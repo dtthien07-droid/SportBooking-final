@@ -5,7 +5,7 @@ const test = require('node:test');
 const { logDatabaseError } = require('../src/config/database-error-logger');
 const { createApp } = require('../src/app');
 
-test('database error logs contain safe diagnostic fields and omit the error message', () => {
+test('database error logs contain safe diagnostic fields and redact sensitive text', () => {
   const messages = [];
   const error = Object.assign(
     new Error('query failed with private SQL parameters and personal data'),
@@ -25,6 +25,8 @@ test('database error logs contain safe diagnostic fields and omit the error mess
   assert.equal(record.code, 'ER_BAD_FIELD_ERROR');
   assert.equal(record.errno, 1054);
   assert.equal(record.sqlState, '42S22');
+  assert.equal(record.message, '[REDACTED]');
+  assert.equal(record.sqlMessage, null);
   assert.equal(record.module, 'admin/facilities');
   assert.equal(record.operation, 'PATCH /:id');
   assert.equal(record.requestId, 'request-123');
@@ -46,7 +48,12 @@ test('database request failures return a generic response and log the generated 
   const messages = [];
   const error = Object.assign(
     new Error('private SQL and credential values'),
-    { code: 'ER_ACCESS_DENIED_ERROR', errno: 1045, sqlState: '28000' }
+    {
+      code: 'ER_ACCESS_DENIED_ERROR',
+      errno: 1045,
+      sqlState: '28000',
+      sqlMessage: "Access denied for user 'app'@'localhost'"
+    }
   );
   const app = createApp({
     pool: {
@@ -88,6 +95,8 @@ test('database request failures return a generic response and log the generated 
     assert.equal(record.module, 'auth');
     assert.equal(record.operation, 'POST /register');
     assert.equal(record.code, 'ER_ACCESS_DENIED_ERROR');
+    assert.equal(record.message, '[REDACTED]');
+    assert.equal(record.sqlMessage, "Access denied for user 'app'@'localhost'");
     assert.doesNotMatch(messages[0], /private SQL|credential values/);
   } finally {
     await new Promise((resolve, reject) => {

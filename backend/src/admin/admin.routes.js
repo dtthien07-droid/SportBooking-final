@@ -2,6 +2,7 @@
 
 const express = require('express');
 const { createAdminEtagMiddleware } = require('./admin-etag');
+const { logDatabaseError } = require('../config/database-error-logger');
 
 function lockReason(body) {
   if (body === undefined) return '';
@@ -30,7 +31,8 @@ function createAdminRouter({
   adminFacilitiesService,
   adminSlotsService,
   requireAuth,
-  requireAdmin
+  requireAdmin,
+  logger = console
 }) {
   const router = express.Router();
   const adminEtag = createAdminEtagMiddleware();
@@ -215,11 +217,53 @@ function createAdminRouter({
       const result = await adminService.cancelBookingForIncident(
         request.params.id,
         request.body,
-        request.auth.user.id
+        request.auth.user.id,
+        request.requestId
       );
       response.json(result);
     }
   );
+
+  router.get('/match-requests/events', requireAuth, requireAdmin, adminEtag, async (request, response) => {
+    try {
+      response.json(await adminService.listMatchRequestEvents(request.query));
+    } catch (error) {
+      const operation = `${request.method} ${request.route?.path || request.path}`;
+      if (error?.code === 'ER_NO_SUCH_TABLE'
+          && /match_request_events/i.test(String(error.sqlMessage || error.message))) {
+        logDatabaseError(error, {
+          module: 'matchmaking',
+          operation,
+          requestId: request.requestId,
+          logger
+        });
+        response.status(503).json({
+          error: {
+            code: 'MATCH_SCHEMA_NOT_READY',
+            message: 'Cơ sở dữ liệu chưa cập nhật, hãy chạy migration cho Module 11',
+            details: {}
+          }
+        });
+        return;
+      }
+      if (logDatabaseError(error, {
+        module: 'matchmaking',
+        operation,
+        requestId: request.requestId,
+        logger
+      })) {
+        response.status(500).json({
+          error: {
+            code: 'MATCH_DATABASE_ERROR',
+            message: 'Không thể tải lịch sử tìm đối do lỗi cơ sở dữ liệu. Vui lòng thử lại.',
+            details: {}
+          }
+        });
+        return;
+      }
+      throw error;
+    }
+  });
 
   router.get('/dashboard/export', requireAuth, requireAdmin, async (request, response) => {
     sendSpreadsheet(response, await adminService.exportDashboard(

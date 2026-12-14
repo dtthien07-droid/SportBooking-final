@@ -13,6 +13,7 @@ const {
   slotEndTimestamp,
   slotStartTimestamp
 } = require('./cancellation-policy');
+const { readMatchScheduleConfig } = require('../matchmaking/match-schedule');
 
 function createBookingError(status, code, message, details = {}) {
   const error = new Error(message);
@@ -56,7 +57,7 @@ function normalizeMatchPreference(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     throw createBookingError(400, 'INVALID_MATCH_PREFERENCE', 'match_preference phải là một đối tượng hoặc null.');
   }
-  const allowedKeys = new Set(['mode', 'gender', 'skill', 'format', 'message']);
+  const allowedKeys = new Set(['mode', 'gender', 'skill', 'format', 'message', 'auto_relax']);
   if (Object.keys(value).some((key) => !allowedKeys.has(key))) {
     throw createBookingError(400, 'INVALID_MATCH_PREFERENCE', 'match_preference chứa trường không được hỗ trợ.');
   }
@@ -76,6 +77,15 @@ function normalizeMatchPreference(value) {
       && (typeof value.message !== 'string' || value.message.length > 1000)) {
     throw createBookingError(400, 'INVALID_MATCH_PREFERENCE', 'match_preference.message không được vượt quá 1000 ký tự.');
   }
+  const autoRelax = value.auto_relax === undefined ? false : value.auto_relax;
+  if (typeof autoRelax !== 'boolean'
+      || (autoRelax && value.mode !== 'CRITERIA')) {
+    throw createBookingError(
+      400,
+      'INVALID_MATCH_PREFERENCE',
+      'Tự động nới lỏng chỉ áp dụng cho tìm đối theo tiêu chí.'
+    );
+  }
   if (value.mode === 'RANDOM' && (value.gender != null || value.skill != null)) {
     throw createBookingError(400, 'INVALID_MATCH_PREFERENCE', 'Tìm đối ngẫu nhiên không thể kèm tiêu chí giới tính hoặc trình độ.');
   }
@@ -86,7 +96,8 @@ function normalizeMatchPreference(value) {
     format: value.format ?? null,
     message: typeof value.message === 'string' && value.message.trim()
       ? value.message.trim()
-      : null
+      : null,
+    auto_relax: autoRelax
   };
 }
 
@@ -108,6 +119,12 @@ function normalizeBookingId(id) {
     throw createBookingError(400, 'INVALID_BOOKING_ID', 'Mã đơn đặt sân không hợp lệ.');
   }
   return id;
+}
+
+function parseSlotStartTimestamp(slot) {
+  if (!slot?.service_date || !slot?.starts_at) return NaN;
+  const timestamp = Date.parse(`${slot.service_date}T${slot.starts_at}+07:00`);
+  return Number.isFinite(timestamp) ? timestamp : NaN;
 }
 
 function normalizeCancellationRequest(body) {
@@ -335,7 +352,9 @@ function toSlotResponse(slot) {
 function createBookingsService(repository, {
   now = () => new Date(),
   generateCode = generateBookingCode,
-  matchmakingEnabled = false
+  matchmakingEnabled = false,
+  matchmakingService,
+  env = process.env
 } = {}) {
   if (!repository || typeof repository.withTransaction !== 'function') {
     throw new TypeError('Cần repository đặt sân tương thích.');
@@ -343,6 +362,11 @@ function createBookingsService(repository, {
   if (typeof now !== 'function') {
     throw new TypeError('Cần hàm cung cấp thời gian hiện tại.');
   }
+  if (matchmakingEnabled
+      && typeof matchmakingService?.createFromBookingInTransaction !== 'function') {
+    throw new TypeError('Cần service tìm đối khi MATCHMAKING_ENABLED được bật.');
+  }
+  const matchScheduleConfig = readMatchScheduleConfig(env);
 
   async function createBooking(userId, body) {
     const slotIds = normalizeSlotIds(body && body.slot_ids);
@@ -445,12 +469,16 @@ function createBookingsService(repository, {
           if (Number(slot.starts_in_time) !== 1) {
             throw createBookingError(400, 'SLOT_TOO_SOON', 'Khung giờ phải bắt đầu sau thời điểm hiện tại ít nhất 15 phút.');
           }
-          if (matchPreference && Number(slot.starts_in_match_time) !== 1) {
+          if (matchPreference) {
+            const slotStartMs = parseSlotStartTimestamp(slot);
+            const leadMs = matchScheduleConfig.minLeadMinutes * 60_000;
+            if (!Number.isFinite(slotStartMs) || slotStartMs - now().getTime() < leadMs) {
             throw createBookingError(
               400,
               'MATCH_PREFERENCE_TOO_LATE',
-              'Tìm đối yêu cầu khung giờ đầu tiên bắt đầu sau thời điểm hiện tại ít nhất 30 phút.'
+              `Tìm đối yêu cầu khung giờ đầu tiên bắt đầu sau thời điểm hiện tại ít nhất ${matchScheduleConfig.minLeadMinutes} phút.`
             );
+            }
           }
         }
 
@@ -583,6 +611,14 @@ function createBookingsService(repository, {
     for (const slot of slotRows) {
       slotsByBookingId.get(String(slot.booking_id)).push(toHistorySlot(slot));
     }
+    const matchRequests = matchmakingEnabled
+      ? await Promise.all(bookingIds.map((bookingId) => (
+        matchmakingService.getForBooking(bookingId, user.id)
+      )))
+      : bookingIds.map(() => null);
+    const matchRequestsByBookingId = new Map(
+      bookingIds.map((bookingId, index) => [bookingId, matchRequests[index]])
+    );
     const currentTime = now();
     const bookings = result.rows.map((booking) => {
       const slots = slotsByBookingId.get(String(booking.id));
@@ -613,6 +649,7 @@ function createBookingsService(repository, {
         remaining_seconds: booking.remaining_seconds === null
           ? null
           : asNumber(booking.remaining_seconds),
+        match_request: matchRequestsByBookingId.get(String(booking.id)),
         slots
       };
     });
@@ -673,7 +710,7 @@ function createBookingsService(repository, {
     return summary;
   }
 
-  async function getBooking(user, rawBookingId) {
+  async function getBooking(user, rawBookingId, requestId = null) {
     const bookingId = normalizeBookingId(rawBookingId);
     const booking = await repository.findOwnedBookingById(bookingId, user.id);
     if (!booking) {
@@ -686,6 +723,9 @@ function createBookingsService(repository, {
       lock_expired: booking.lock_expired,
       slots
     }, now());
+    const matchRequest = matchmakingEnabled
+      ? await matchmakingService.getForBooking(bookingId, user.id, requestId)
+      : null;
     return {
       booking_id: String(booking.id),
       booking_code: booking.booking_code,
@@ -715,6 +755,7 @@ function createBookingsService(repository, {
           - ((BigInt(String(booking.total_amount)) + 1n) / 2n)).toString()
         : booking.payment_option === 'FULL' ? '0' : null,
       match_preference: parseMatchPreference(booking.match_preference),
+      match_request: matchRequest,
       lock_expires_at: booking.lock_expires_at,
       remaining_seconds: booking.remaining_seconds === null
         ? null
@@ -786,7 +827,7 @@ function createBookingsService(repository, {
     });
   }
 
-  async function cancelBooking(userId, rawBookingId, body = {}) {
+  async function cancelBooking(userId, rawBookingId, body = {}, requestId = null) {
     const bookingId = normalizeBookingId(rawBookingId);
     const { cancellationReason, expectedRefund } = normalizeCancellationRequest(body);
     const result = await repository.withTransaction(async (connection) => {
@@ -870,6 +911,9 @@ function createBookingsService(repository, {
         throw createBookingError(409, 'BOOKING_NOT_CANCELLABLE', 'Đơn đặt sân đã thay đổi, vui lòng tải lại.');
       }
       await repository.releaseBookingSlots(connection, bookingId);
+      if (typeof matchmakingService?.cancelForBooking === 'function') {
+        await matchmakingService.cancelForBooking(connection, bookingId, userId, requestId);
+      }
       if (booking.status === 'CONFIRMED') {
         await notifyUserCancellation(
           connection,
@@ -891,10 +935,11 @@ function createBookingsService(repository, {
     return result;
   }
 
-  async function createPaymentAttempt(user, rawBookingId, body) {
+  async function createPaymentAttempt(user, rawBookingId, body, requestId = null) {
     const bookingId = normalizeBookingId(rawBookingId);
     const input = normalizePaymentAttempt(body);
     let expired = false;
+    let matchmakingAttempted = false;
     try {
       const result = await repository.withTransaction(async (connection) => {
         const booking = await repository.lockBooking(connection, bookingId);
@@ -941,6 +986,7 @@ function createBookingsService(repository, {
         });
 
         let ticket = null;
+        let matchRequest = null;
         if (input.simulationResult === 'SUCCESS') {
           await repository.markPaymentPaid(connection, payment.id, payment.amount_due);
           await repository.confirmBooking(connection, bookingId);
@@ -954,6 +1000,14 @@ function createBookingsService(repository, {
             { ...payment, paid_amount: payment.amount_due }
           );
           ticket = await repository.createBookingTicket(connection, bookingId);
+          if (matchmakingEnabled && booking.match_preference) {
+            matchmakingAttempted = true;
+            matchRequest = await matchmakingService.createFromBookingInTransaction(
+              connection,
+              bookingId,
+              { actorUserId: booking.user_id, requestId }
+            );
+          }
         }
 
         return {
@@ -969,7 +1023,8 @@ function createBookingsService(repository, {
             status: input.simulationResult === 'SUCCESS' ? 'CONFIRMED' : 'PENDING',
             lock_expires_at: input.simulationResult === 'SUCCESS' ? null : booking.lock_expires_at
           },
-          ticket
+          ticket,
+          match_request: matchRequest
         };
       });
       if (expired) {
@@ -979,6 +1034,15 @@ function createBookingsService(repository, {
     } catch (error) {
       if (error.code === 'ER_LOCK_DEADLOCK' || error.code === 'ER_LOCK_WAIT_TIMEOUT') {
         throw createBookingError(409, 'BOOKING_CONFLICT', 'Thanh toán bị xung đột với một yêu cầu khác.');
+      }
+      if (matchmakingAttempted
+          && (!Number.isInteger(error.status) || error.status >= 500)
+          && typeof matchmakingService?.recordProcessingError === 'function') {
+        await matchmakingService.recordProcessingError({
+          bookingId,
+          actorUserId: user.id,
+          requestId
+        });
       }
       throw error;
     }

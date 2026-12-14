@@ -56,7 +56,9 @@
             }
         };
     </script>
-<link rel="stylesheet" href="/shared/header.css">    <script src="/shared/icons.js"></script>
+<link rel="stylesheet" href="/shared/header.css">
+<link rel="stylesheet" href="/reviews/reviews.css">
+<script src="/shared/icons.js"></script>
 </head>
 
 <body class="bg-surface font-['Be_Vietnam_Pro'] text-on-surface antialiased">
@@ -118,7 +120,7 @@
                                     <svg class="text-[16px]" id="sportIcon" data-sb-icon="sports_soccer"></svg>
                                     <span id="sportText">Bóng đá</span>
                                 </span>
-                                <span id="ratingBadge" class="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-secondary-fixed text-on-secondary-fixed-variant text-xs font-bold" hidden>
+                                <span id="ratingBadge" class="review-rating-badge inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold" hidden>
                                     <svg class="text-[16px] text-secondary" style="font-variation-settings: 'FILL' 1;" data-sb-icon="star"></svg>
                                     <span id="ratingSummary"></span>
                                 </span>
@@ -187,7 +189,7 @@
                         </section>
 
                         <!-- 3. BẢNG GIÁ THEO KHUNG GIỜ -->
-                        <section class="bg-surface-container-lowest rounded-2xl p-space-lg shadow-sm flex flex-col gap-space-md border border-gray-100">
+                        <section class="review-section bg-surface-container-lowest rounded-2xl p-space-lg shadow-sm flex flex-col gap-space-md border border-gray-100">
                             <div class="flex items-center justify-between border-b pb-2">
                                 <h2 class="text-base font-bold text-on-surface flex items-center gap-space-xs">
                                     <svg class="text-primary text-[22px]" data-sb-icon="payments"></svg>
@@ -283,18 +285,29 @@
                         <section class="bg-surface-container-lowest rounded-2xl p-space-lg shadow-sm flex flex-col gap-space-md border border-gray-100">
                             <div class="flex items-center justify-between border-b pb-2">
                                 <h2 class="text-base font-bold text-on-surface flex items-center gap-space-xs">
-                                    <svg class="text-primary text-[22px]" data-sb-icon="reviews"></svg>
+                                    <svg class="review-section__icon text-[22px]" data-sb-icon="reviews"></svg>
                                     <span>Đánh giá sân</span>
                                 </h2>
                                 <span class="text-xs text-outline">Thông tin đánh giá từ API</span>
                             </div>
 
-                            <div id="reviewScoreCard" class="p-space-md rounded-xl bg-surface-container-low text-center" hidden>
-                                <span class="text-xs text-on-surface-variant">Điểm tham khảo theo dữ liệu sân</span>
-                                <p id="reviewBigScore" class="text-4xl font-extrabold text-on-surface"></p>
+                            <div id="reviewScoreCard" class="review-score-card p-space-md rounded-xl text-center" hidden>
+                                <span class="text-xs text-on-surface-variant">Điểm đánh giá thực tế</span>
+                                <p id="reviewBigScore" class="review-score text-4xl font-extrabold"></p>
+                                <p id="reviewTotalCount" class="text-xs text-on-surface-variant"></p>
                             </div>
-                            <p id="reviewEmptyState" class="text-sm text-on-surface-variant">Chưa có đánh giá</p>
+                            <p id="reviewLoadingState" class="text-sm text-on-surface-variant" role="status">Đang tải đánh giá...</p>
+                            <p id="reviewErrorState" class="text-sm text-error" role="alert" hidden>
+                                <span id="reviewErrorMessage"></span>
+                                <button id="retryReviews" type="button" class="font-bold underline">Thử lại</button>
+                            </p>
+                            <p id="reviewEmptyState" class="review-empty text-sm text-on-surface-variant" hidden>Chưa có đánh giá</p>
                             <div id="reviewsContainer" class="flex flex-col gap-space-md"></div>
+                            <div id="reviewPagination" class="flex items-center justify-between gap-2" hidden>
+                                <button id="reviewPrevious" type="button" class="review-pagination-button px-3 py-2 rounded-lg border text-sm">Trước</button>
+                                <span id="reviewPageLabel" class="text-xs text-on-surface-variant"></span>
+                                <button id="reviewNext" type="button" class="review-pagination-button px-3 py-2 rounded-lg border text-sm">Sau</button>
+                            </div>
                         </section>
                     </div>
 
@@ -389,7 +402,7 @@
         </div>
     </aside>
 
-    <script src="/shared/header-state.js" defer></script><script src="/shared/header.js" defer></script><script src="/shared/slot-selection.js" defer></script><script src="/booking/bookings-api.js" defer></script>
+    <script src="/shared/header-state.js" defer></script><script src="/shared/header.js" defer></script><script src="/shared/slot-selection.js" defer></script><script src="/booking/bookings-api.js" defer></script><script src="/reviews/reviews-api.js" defer></script><script src="/matchmaking/matchmaking-format.js" defer></script><script src="/matchmaking/match-slot.js" defer></script><script src="/matchmaking/matchmaking-api.js" defer></script><script src="/matchmaking/join-confirmation.js" defer></script>
     <script src="/chi-tiet-san.js" defer></script>
 </body>
 </html>

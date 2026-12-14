@@ -317,7 +317,15 @@ async function createDashboardExport({ dashboard, now = new Date() }) {
     ],
     ['Sân đang hoạt động', Number(kpis.courts_active)],
     ['Sân có đơn đang hiệu lực trong kỳ', Number(kpis.courts_with_bookings)],
-    ['Sân tạm khóa', Number(kpis.courts_inactive)]
+    ['Sân tạm khóa', Number(kpis.courts_inactive)],
+    ['Đang tìm hiện tại', Number(kpis.match_requests_searching)],
+    ['Chờ nới lỏng hiện tại', Number(kpis.match_requests_waiting_relax)],
+    ['Yêu cầu mới trong kỳ', Number(kpis.match_requests_new)],
+    ['Đã ghép trong kỳ', Number(kpis.match_requests_matched)],
+    ['Hết hạn trong kỳ', Number(kpis.match_requests_expired)],
+    ['Đã hủy trong kỳ', Number(kpis.match_requests_cancelled)],
+    ['Tỷ lệ ghép thành công', Number(kpis.match_success_rate), '0.##"%"'],
+    ['Quá hạn chưa xử lý', Number(kpis.match_overdue_unprocessed)]
   ]);
 
   const hourly = dashboard.series.granularity === 'hour';

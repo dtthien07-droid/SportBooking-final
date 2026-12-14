@@ -1,0 +1,15 @@
+# Báo cáo chẩn đoán và kiểm chứng tìm đối — 13/12/2026
+- Chỉ đọc `sportbooking_dev`: `match_requests` thiếu `auto_relax` so với migration 012; `match_request_events` đủ cột. `sportbooking_test` có đủ cột sau kiểm thử.
+- Tái hiện trước sửa trên `sportbooking_test`: SQL `ER_BAD_FIELD_ERROR`, `Unknown column 'auto_relax' in 'field list'`; GET booking ghi `creation_error=MATCH_SCHEMA_NOT_READY`, POST mở và GET request lỗi. Request IDs: `77efca84-1a66-4850-a2fa-650047cccc23`, `eed59cc3-d6f5-44fc-82a7-313266b76104`, `a6e7c0c8-44a2-4a13-bb6c-035d81f8cd53`.
+- Gốc F1/F5: history trước đây đọc projection khác; booking detail/result truy vấn cột thiếu, rồi giao diện diễn giải lỗi schema thành lỗi điều kiện và làm dữ liệu các trang lệch nhau.
+- Gốc F2: không phải lead-time hay hard stop; mọi `creation_error` bị ánh xạ thành “Không đủ thời gian”. SQL lưu `DATE`/`TIME` theo giờ Việt Nam, code dùng `+07:00`; `server_time` là UTC.
+- Gốc F3: POST phụ thuộc truy vấn có `auto_relax`, bị lỗi schema; frontend trước đây không phân biệt lỗi nghiệp vụ/schema để báo rõ.
+- Gốc F4: trang kết quả trước gọi route tổng quát thay vì API kết quả theo match request; không xử lý trạng thái ngoài MATCHED và không thể hiện đối phương ổn định cho cả A/B.
+- F1 — ĐÃ CHẠY THẬT, PASS trên test: Live Radar và khối dưới cùng view-model; dữ liệu SEARCHING/MATCHED hiển thị đồng nhất.
+- F2 — ĐÃ CHẠY THẬT, PASS: 8 giờ và đúng 180 phút được phép, 179 phút bị từ chối; booking chưa thanh toán/hết hạn có lý do riêng.
+- F3 — CHƯA CHẠY trên dev: browser test đủ schema mở request thành công; dev vẫn cần migration `auto_relax`, khi thiếu schema API trả 503 thay vì ghi lỗi.
+- F4 — ĐÃ CHẠY THẬT, PASS trên test/browser: A và B xem đúng đối phương; test người thứ ba trả 404; response không chứa email/SĐT.
+- F5 — ĐÃ CHẠY THẬT, PASS trên test: đọc booking/result khi thiếu `auto_relax` dùng mặc định; thiếu bảng trả 503 riêng, API booking khác tiếp tục hoạt động.
+- Browser test localhost: đã mở request thật và xác minh SEARCHING, MATCHED, trang kết quả A/B; ảnh tạm đã được lưu rồi dọn. Không sửa `sportbooking_dev`.
+- Kiểm tra: `node --check` 19/19; frontend 318/318 hai lượt; backend 183/187 hai lượt. Ba test ngoài phạm vi vẫn lỗi (admin incident kỳ vọng 2, thực tế 3; dashboard kỳ vọng 33.33%, thực tế 50%; facilities kỳ vọng 10, thực tế 11). Khi khởi động APP_ENV=test, expiry job tự giải phóng booking test 462257 và 467350.
+- Tổng `git diff --stat` có cả các thay đổi ngoài phạm vi đã tồn tại trong worktree; không hoàn nguyên hoặc sửa chúng. Module 11 vẫn chưa nghiệm thu hoàn tất do migration dev và backend suite còn lỗi ngoài phạm vi.

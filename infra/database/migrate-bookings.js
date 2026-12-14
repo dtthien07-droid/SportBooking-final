@@ -18,7 +18,16 @@ const FOREIGN_KEYS = [
   'fk_payments_booking',
   'fk_payment_attempts_payment',
   'fk_booking_tickets_booking',
-  'fk_notifications_user'
+  'fk_notifications_user',
+  'fk_reviews_booking',
+  'fk_reviews_user',
+  'fk_reviews_court',
+  'fk_match_requests_booking',
+  'fk_match_requests_owner',
+  'fk_match_requests_matched_user',
+  'fk_match_request_events_booking',
+  'fk_match_request_events_request',
+  'fk_match_request_events_actor'
 ];
 const PAYMENT_TICKET_TABLES = ['payment_attempts', 'booking_tickets'];
 const MIGRATION_TABLES = [
@@ -26,7 +35,10 @@ const MIGRATION_TABLES = [
   ...BOOKING_TABLES,
   'payments',
   ...PAYMENT_TICKET_TABLES,
-  'notifications'
+  'notifications',
+  'reviews',
+  'match_requests',
+  'match_request_events'
 ];
 
 async function getMigrationState(connection) {
@@ -34,7 +46,7 @@ async function getMigrationState(connection) {
     `SELECT table_name, engine
      FROM information_schema.tables
      WHERE table_schema = DATABASE()
-       AND table_name IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       AND table_name IN (${MIGRATION_TABLES.map(() => '?').join(', ')})`,
     MIGRATION_TABLES
   );
   const tables = new Map(tableRows.map((row) => [row.table_name, row.engine]));
@@ -43,7 +55,7 @@ async function getMigrationState(connection) {
     `SELECT constraint_name
      FROM information_schema.referential_constraints
      WHERE constraint_schema = DATABASE()
-       AND constraint_name IN (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       AND constraint_name IN (${FOREIGN_KEYS.map(() => '?').join(', ')})`,
     FOREIGN_KEYS
   );
 
@@ -231,7 +243,7 @@ async function applyNotificationsMigration(connection, databaseName) {
     ['notifications']
   );
   if (existingTables.length > 0) {
-    const [columns] = await connection.execute(
+    let [columns] = await connection.execute(
       `SELECT column_name, column_type, is_nullable
        FROM information_schema.columns
        WHERE table_schema = DATABASE() AND table_name = ?`,
@@ -310,7 +322,7 @@ async function applyAdminAuditMigration(connection, databaseName) {
     ['admin_audit_logs']
   );
   if (tables.length > 0) {
-    const [columns] = await connection.execute(
+    let [columns] = await connection.execute(
       `SELECT column_name, column_type, is_nullable
        FROM information_schema.columns
        WHERE table_schema = DATABASE() AND table_name = ?`,
@@ -382,6 +394,259 @@ async function applyAdminAuditMigration(connection, databaseName) {
   await applyAdminAuditMigration(connection, databaseName);
 }
 
+async function applyReviewsMigration(connection, databaseName) {
+  const [tables] = await connection.execute(
+    `SELECT table_name, engine
+     FROM information_schema.tables
+     WHERE table_schema = DATABASE() AND table_name = 'reviews'`
+  );
+  if (tables.length > 0) {
+    if (tables[0].engine !== 'InnoDB') {
+      throw new Error(`${databaseName}: migration 009 is partially applied with a non-InnoDB reviews table.`);
+    }
+    const [columns] = await connection.execute(
+      `SELECT column_name, column_type, is_nullable
+       FROM information_schema.columns
+       WHERE table_schema = DATABASE() AND table_name = 'reviews'`
+    );
+    const [indexes] = await connection.execute(
+      `SELECT index_name, column_name, seq_in_index
+       FROM information_schema.statistics
+       WHERE table_schema = DATABASE() AND table_name = 'reviews'
+       ORDER BY index_name, seq_in_index`
+    );
+    const [foreignKeys] = await connection.execute(
+      `SELECT constraint_name
+       FROM information_schema.referential_constraints
+       WHERE constraint_schema = DATABASE()
+         AND constraint_name IN (?, ?, ?)`,
+      ['fk_reviews_booking', 'fk_reviews_user', 'fk_reviews_court']
+    );
+    const actualColumns = new Map(columns.map((row) => [
+      row.column_name,
+      [row.column_type, row.is_nullable]
+    ]));
+    const requiredColumns = new Map([
+      ['id', ['bigint(20) unsigned', 'NO']],
+      ['booking_id', ['bigint(20) unsigned', 'NO']],
+      ['user_id', ['bigint(20) unsigned', 'NO']],
+      ['court_id', ['bigint(20) unsigned', 'NO']],
+      ['rating', ['tinyint(3) unsigned', 'NO']],
+      ['comment', ['text', 'YES']],
+      ['status', ["enum('VISIBLE','HIDDEN')", 'NO']],
+      ['created_at', ['datetime(3)', 'NO']],
+      ['updated_at', ['datetime(3)', 'NO']]
+    ]);
+    const anonymousColumn = actualColumns.get('is_anonymous');
+    const uniqueIndex = indexes
+      .filter((row) => row.index_name === 'uq_reviews_booking')
+      .map((row) => row.column_name);
+    const courtIndex = indexes
+      .filter((row) => row.index_name === 'idx_reviews_court_status_created')
+      .map((row) => row.column_name);
+    const userIndex = indexes
+      .filter((row) => row.index_name === 'idx_reviews_user_created')
+      .map((row) => row.column_name);
+    const complete = requiredColumns.size + (anonymousColumn ? 1 : 0) === actualColumns.size
+      && [...requiredColumns].every(([name, value]) => (
+        actualColumns.has(name)
+        && actualColumns.get(name)[0] === value[0]
+        && actualColumns.get(name)[1] === value[1]
+      ))
+      && (!anonymousColumn
+        || (anonymousColumn[0] === 'tinyint(1)' && anonymousColumn[1] === 'NO'))
+      && JSON.stringify(uniqueIndex) === JSON.stringify(['booking_id'])
+      && JSON.stringify(courtIndex) === JSON.stringify(['court_id', 'status', 'created_at'])
+      && JSON.stringify(userIndex) === JSON.stringify(['user_id', 'created_at'])
+      && foreignKeys.length === 3;
+    if (!complete) {
+      throw new Error(`${databaseName}: migration 009 is partially applied or has an unexpected schema.`);
+    }
+    if (!anonymousColumn) {
+      const migrationPath = path.join(__dirname, 'migrations', '010-add-review-anonymity.sql');
+      const migration = await fs.readFile(migrationPath, 'utf8');
+      await connection.query(migration);
+      console.log(`${databaseName}: migration 010 applied.`);
+      return applyReviewsMigration(connection, databaseName);
+    }
+    console.log(`${databaseName}: migrations 009 and 010 already applied.`);
+    return;
+  }
+
+  const migrationPath = path.join(__dirname, 'migrations', '009-create-reviews.sql');
+  const migration = await fs.readFile(migrationPath, 'utf8');
+  await connection.query(migration);
+  await applyReviewsMigration(connection, databaseName);
+}
+
+async function applyMatchRequestsMigration(connection, databaseName) {
+  const state = await getMigrationState(connection);
+  const tableNames = ['match_requests', 'match_request_events'];
+  const existingTables = tableNames.filter((tableName) => state.tables.has(tableName));
+
+  if (existingTables.length > 0) {
+    if (existingTables.length !== tableNames.length
+        || tableNames.some((tableName) => state.tables.get(tableName) !== 'InnoDB')) {
+      throw new Error(`${databaseName}: migration 011 is partially applied or uses a non-InnoDB table.`);
+    }
+
+    const expectedColumns = new Map([
+      ['match_requests', [
+        'id', 'booking_id', 'owner_user_id', 'status', 'search_mode', 'gender_criterion',
+        'skill_criterion', 'format', 'message', 'participant_kind', 'matched_user_id',
+        'match_code', 'contribution_amount', 'relaxed', 'relaxation_count', 'cycle_no',
+        'cycle_started_at', 'cycle_expires_at', 'cycle_ends_at',
+        'relax_decision_expires_at', 'decision_ends_at', 'matched_at',
+        'created_at', 'updated_at'
+      ]],
+      ['match_request_events', [
+        'id', 'booking_id', 'match_request_id', 'actor_user_id', 'event_type', 'event_key',
+        'from_status', 'to_status', 'error_code', 'request_id', 'created_at'
+      ]]
+    ]);
+    const expectedIndexes = new Map([
+      ['uq_match_requests_booking', ['booking_id']],
+      ['uq_match_requests_match_code', ['match_code']],
+      ['idx_match_requests_status_cycle', ['status', 'cycle_expires_at']],
+      ['idx_match_requests_status_relax', ['status', 'relax_decision_expires_at']],
+      ['idx_match_requests_owner_status', ['owner_user_id', 'status']],
+      ['uq_match_request_events_event_key', ['event_key']],
+      ['idx_match_request_events_request_created', ['match_request_id', 'created_at', 'id']],
+      ['idx_match_request_events_booking_created', ['booking_id', 'created_at']],
+      ['idx_match_request_events_type_created', ['event_type', 'created_at']],
+      ['idx_match_request_events_error_created', ['error_code', 'created_at']],
+      ['fk_match_requests_matched_user', ['matched_user_id']],
+      ['fk_match_request_events_actor', ['actor_user_id']]
+    ]);
+    let [columns] = await connection.execute(
+      `SELECT table_name, column_name
+       FROM information_schema.columns
+       WHERE table_schema = DATABASE()
+         AND table_name IN (?, ?)
+       ORDER BY table_name, ordinal_position`,
+      tableNames
+    );
+    const [indexes] = await connection.execute(
+      `SELECT table_name, index_name, column_name, seq_in_index
+       FROM information_schema.statistics
+       WHERE table_schema = DATABASE()
+         AND table_name IN (?, ?)
+       ORDER BY table_name, index_name, seq_in_index`,
+      tableNames
+    );
+    const [foreignKeys] = await connection.execute(
+      `SELECT table_name, constraint_name
+       FROM information_schema.referential_constraints
+       WHERE constraint_schema = DATABASE()
+         AND constraint_name IN (${FOREIGN_KEYS.slice(-6).map(() => '?').join(', ')})`,
+      FOREIGN_KEYS.slice(-6)
+    );
+    const actualMatchRequestColumns = new Set(columns
+      .filter((column) => column.table_name === 'match_requests')
+      .map((column) => column.column_name));
+    const optionalColumns = [
+      ['relaxed', 'BOOLEAN NOT NULL DEFAULT FALSE'],
+      ['cycle_ends_at', 'DATETIME(3) NULL'],
+      ['decision_ends_at', 'DATETIME(3) NULL']
+    ];
+    let optionalColumnAdded = false;
+    for (const [columnName, definition] of optionalColumns) {
+      if (actualMatchRequestColumns.has(columnName)) continue;
+      await connection.query(
+        `ALTER TABLE match_requests ADD COLUMN ${columnName} ${definition}`
+      );
+      optionalColumnAdded = true;
+    }
+    if (optionalColumnAdded) {
+      await connection.query(
+          `UPDATE match_requests
+           SET relaxed = CASE WHEN relaxation_count > 0 THEN TRUE ELSE FALSE END,
+               cycle_ends_at = COALESCE(cycle_ends_at, cycle_expires_at),
+               decision_ends_at = COALESCE(decision_ends_at, relax_decision_expires_at),
+               updated_at = updated_at`
+      );
+      [columns] = await connection.execute(
+          `SELECT table_name, column_name
+           FROM information_schema.columns
+           WHERE table_schema = DATABASE()
+             AND table_name IN (?, ?)
+           ORDER BY table_name, ordinal_position`,
+          tableNames
+      );
+    }
+    const actualColumns = new Map(tableNames.map((tableName) => [tableName, []]));
+    for (const column of columns) actualColumns.get(column.table_name).push(column.column_name);
+    const actualIndexes = new Map();
+    for (const index of indexes) {
+      const key = `${index.table_name}:${index.index_name}`;
+      if (!actualIndexes.has(key)) actualIndexes.set(key, []);
+      actualIndexes.get(key).push(index.column_name);
+    }
+    const expectedIndexCount = expectedIndexes.size + 2;
+    const columnsMatch = [...expectedColumns].every(([tableName, names]) => {
+      const actual = actualColumns.get(tableName);
+      const hasAutoRelax = tableName === 'match_requests' && actual.includes('auto_relax');
+      return names.every((name) => actual.includes(name))
+        && actual.length === names.length + Number(hasAutoRelax);
+    });
+    const indexesMatch = actualIndexes.size === expectedIndexCount
+      && [...expectedIndexes].every(([indexName, names]) => (
+        [...actualIndexes].some(([key, columnsForIndex]) => (
+          key.endsWith(`:${indexName}`)
+          && JSON.stringify(columnsForIndex) === JSON.stringify(names)
+        ))
+      ));
+    const expectedForeignKeys = new Set(FOREIGN_KEYS.slice(-6));
+    const actualForeignKeys = new Set(foreignKeys.map((row) => row.constraint_name));
+    if (!columnsMatch || !indexesMatch
+        || actualForeignKeys.size !== expectedForeignKeys.size
+        || [...expectedForeignKeys].some((key) => !actualForeignKeys.has(key))) {
+      throw new Error(`${databaseName}: migration 011 is partially applied or has an unexpected schema.`);
+    }
+    console.log(`${databaseName}: migration 011 already applied.`);
+    return;
+  }
+
+  const migrationPath = path.join(__dirname, 'migrations', '011-create-match-requests.sql');
+  const migration = await fs.readFile(migrationPath, 'utf8');
+  const statements = migration.split(';').map((statement) => statement.trim()).filter(Boolean);
+  for (const statement of statements) {
+    await connection.query(statement);
+  }
+  await applyMatchRequestsMigration(connection, databaseName);
+  console.log(`${databaseName}: migration 011 applied and verified.`);
+}
+
+async function applyMatchAutoRelaxMigration(connection, databaseName) {
+  const state = await getMigrationState(connection);
+  if (state.tables.get('match_requests') !== 'InnoDB') {
+    throw new Error(`${databaseName}: migration 012 requires match_requests from migration 011.`);
+  }
+  const readColumn = async () => {
+    const [rows] = await connection.execute(
+      `SELECT data_type, is_nullable, column_default
+       FROM information_schema.columns
+       WHERE table_schema = DATABASE()
+         AND table_name = 'match_requests'
+         AND column_name = 'auto_relax'`
+    );
+    return rows[0] || null;
+  };
+  let column = await readColumn();
+  if (!column) {
+    const migrationPath = path.join(__dirname, 'migrations', '012-add-match-auto-relax.sql');
+    const migration = await fs.readFile(migrationPath, 'utf8');
+    await connection.query(migration);
+    column = await readColumn();
+  }
+  if (!column || column.data_type !== 'tinyint'
+      || column.is_nullable !== 'NO'
+      || !['0', 'false', 'FALSE'].includes(String(column.column_default))) {
+    throw new Error(`${databaseName}: migration 012 is partially applied or has an unexpected schema.`);
+  }
+  console.log(`${databaseName}: migration 012 applied and verified.`);
+}
+
 async function migrateBookings(databaseName) {
   const pool = getAllowedPool(databaseName);
   const connection = await pool.getConnection();
@@ -438,6 +703,9 @@ async function migrateBookings(databaseName) {
     await applyBookingCancellationMigration(connection, databaseName);
     await applyNotificationsMigration(connection, databaseName);
     await applyAdminAuditMigration(connection, databaseName);
+    await applyReviewsMigration(connection, databaseName);
+    await applyMatchRequestsMigration(connection, databaseName);
+    await applyMatchAutoRelaxMigration(connection, databaseName);
   } finally {
     connection.release();
     await pool.end();

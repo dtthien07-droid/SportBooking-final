@@ -199,7 +199,8 @@ function createAdminService({
   now = () => new Date(),
   notifyIncidentCancellation,
   notifyPendingIncidentCancellation,
-  writeAudit
+  writeAudit,
+  matchmakingService
 }) {
   if (!adminRepository || typeof adminRepository.listBookings !== 'function'
       || !bookingsRepository || typeof bookingsRepository.withTransaction !== 'function') {
@@ -208,7 +209,10 @@ function createAdminService({
   if (typeof now !== 'function'
       || typeof notifyIncidentCancellation !== 'function'
       || typeof notifyPendingIncidentCancellation !== 'function'
-      || typeof writeAudit !== 'function') {
+      || typeof writeAudit !== 'function'
+      || typeof matchmakingService?.cancelForBooking !== 'function'
+      || typeof matchmakingService?.getAdminSummary !== 'function'
+      || typeof matchmakingService?.listAdminEvents !== 'function') {
     throw new TypeError('Cần đồng hồ và các hàm thông báo Admin tương thích.');
   }
 
@@ -529,7 +533,7 @@ function createAdminService({
       const selectedRange = filters.range || 'today';
       const window = getDashboardWindow(selectedRange, now());
       const [counts, revenue, previousRevenue, revenueByDayRows, revenueSeriesRows,
-        bookingSeriesRows, fillRate, courtCounts, topCourts, recent] = await Promise.all([
+        bookingSeriesRows, fillRate, courtCounts, topCourts, recent, matchSummary] = await Promise.all([
         adminRepository.getDashboardBookingCounts(window.start, window.end, filters),
         adminRepository.getDashboardPaymentMetrics(window.start, window.end, filters),
         adminRepository.getDashboardPaymentMetrics(window.previousStart, window.previousEnd, filters),
@@ -543,7 +547,8 @@ function createAdminService({
           ...filters,
           createdFrom: window.start,
           createdTo: window.end
-        })
+        }),
+        matchmakingService.getAdminSummary({ from: window.start, to: window.end })
       ]);
       const grossPaid = BigInt(String(revenue.gross_paid || 0));
       const refunded = BigInt(String(revenue.refunded || 0));
@@ -576,6 +581,10 @@ function createAdminService({
         });
       }
       const netRevenue = grossPaid - refunded;
+      const matchSample = matchSummary.matched + matchSummary.expired + matchSummary.cancelled;
+      const matchSuccessRate = matchSample === 0
+        ? 0
+        : matchSummary.matched * 100 / matchSample;
       const granularity = selectedRange === 'today' ? 'hour' : 'day';
       const revenueByBucket = new Map(revenueSeriesRows.map((row) => [
         String(row.bucket),
@@ -626,7 +635,15 @@ function createAdminService({
           courts_active: Number(courtCounts.courts_active),
           courts_with_bookings: Number(courtCounts.courts_with_bookings),
           courts_inactive: Number(courtCounts.courts_inactive),
-          pending_match_requests: 0
+          pending_match_requests: matchSummary.searching + matchSummary.waiting_relax,
+          match_requests_searching: matchSummary.searching,
+          match_requests_waiting_relax: matchSummary.waiting_relax,
+          match_requests_new: matchSummary.new_requests,
+          match_requests_matched: matchSummary.matched,
+          match_requests_expired: matchSummary.expired,
+          match_requests_cancelled: matchSummary.cancelled,
+          match_success_rate: matchSuccessRate,
+          match_overdue_unprocessed: matchSummary.overdue_unprocessed
         },
         series: { granularity, buckets },
         revenue_by_day: revenueDays,
@@ -683,7 +700,7 @@ function createAdminService({
       return exported;
     },
 
-    async cancelBookingForIncident(rawBookingId, body, adminUserId) {
+    async cancelBookingForIncident(rawBookingId, body, adminUserId, requestId = null) {
       const bookingId = normalizeBookingId(rawBookingId);
       const cancellationReason = normalizeCancellationReason(body);
       try {
@@ -739,6 +756,12 @@ function createAdminService({
             await bookingsRepository.refundPaymentForBooking(connection, payment.id, refundAmount);
           }
           await bookingsRepository.releaseBookingSlots(connection, bookingId);
+          await matchmakingService.cancelForBooking(
+            connection,
+            bookingId,
+            adminUserId,
+            requestId
+          );
           const notificationSlots = await bookingsRepository.findNotificationSlots(connection, bookingId);
           const notificationBooking = { ...booking, slots: notificationSlots };
           if (booking.status === 'CONFIRMED') {
@@ -778,6 +801,10 @@ function createAdminService({
         }
         throw error;
       }
+    },
+
+    async listMatchRequestEvents(query = {}) {
+      return matchmakingService.listAdminEvents(query);
     }
   };
 }

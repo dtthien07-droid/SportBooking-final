@@ -7,6 +7,7 @@ const test = require('node:test');
 
 const frontendRoot = path.resolve(__dirname, '..');
 const dashboardPage = fs.readFileSync(path.join(frontendRoot, 'admin', 'dashboard-page.js'), 'utf8');
+const dashboardState = fs.readFileSync(path.join(frontendRoot, 'admin', 'dashboard-state.js'), 'utf8');
 const bookingsPage = fs.readFileSync(path.join(frontendRoot, 'admin', 'admin-page.js'), 'utf8');
 const adminShell = fs.readFileSync(path.join(frontendRoot, 'admin', 'admin-shell.js'), 'utf8');
 const dashboardHtml = fs.readFileSync(path.join(frontendRoot, 'quan-tri-tong-quan.html'), 'utf8');
@@ -37,6 +38,32 @@ test('dashboard uses the shared admin guard and API-backed mockup regions', () =
   assert.match(dashboardHtml, /id="mockupBookingRows"/);
   assert.match(dashboardHtml, /id="dashboardExport"[^>]*aria-label="Xuất báo cáo Excel"/);
   assert.doesNotMatch(dashboardHtml, /Theo dữ liệu API|data-admin-revenue-total/);
+});
+
+test('dashboard separates current and period matchmaking metrics', () => {
+  assert.match(dashboardHtml, /TÌM ĐỐI &amp; GHÉP KÈO/);
+  assert.match(dashboardHtml, /Hiện tại/);
+  assert.match(dashboardHtml, /Trong kỳ đang chọn/);
+  assert.match(dashboardHtml, /data-admin-kpi="match_requests_searching"/);
+  assert.match(dashboardHtml, /data-admin-kpi="match_requests_waiting_relax"/);
+  assert.match(dashboardHtml, /data-admin-kpi="match_requests_new"/);
+  assert.match(dashboardHtml, /data-admin-kpi="match_requests_matched"/);
+  assert.match(dashboardHtml, /data-admin-kpi="match_requests_expired"/);
+  assert.match(dashboardHtml, /data-admin-kpi="match_requests_cancelled"/);
+  assert.match(dashboardHtml, /data-admin-kpi="match_success_rate"/);
+  assert.match(dashboardHtml, /data-admin-kpi="match_overdue_unprocessed"/);
+  assert.match(dashboardHtml, /id="matchOverdueHealth"[^>]*hidden/);
+  assert.match(dashboardHtml, /min-h-\[5rem\]/);
+  assert.doesNotMatch(dashboardHtml, /Bình thường là 0/);
+  assert.match(dashboardPage, /getMatchOverdueViewModel\(overdueCount\)/);
+  assert.match(dashboardPage, /elements\.matchOverdueHealth\.hidden = overdueView\.hidden/);
+  assert.match(dashboardState,
+    /Có \$\{count\} yêu cầu tìm đối quá hạn chưa được hệ thống xử lý\. Hãy kiểm tra tác vụ nền\./);
+  assert.doesNotMatch(dashboardPage, /bg-red-50|text-red-800|text-red-700/);
+  assert.doesNotMatch(dashboardHtml, /match_requests_total|match_processing_errors/);
+  assert.doesNotMatch(dashboardHtml, /Quản lý ghép đối chưa nằm trong phạm vi hiện tại/);
+  assert.match(dashboardPage, /matchFormat\.courtDisplayName/);
+  assert.match(dashboardPage, /match_success_rate/);
 });
 
 test('dashboard shows all six display statuses in order and explains court metrics', () => {
@@ -73,7 +100,8 @@ test('dashboard labels date bases, shares fill rate, and hides slot details', ()
   assert.doesNotMatch(dashboardHtml, /data-admin-fill-count|Khung đã đặt \/ tổng khung/);
   assert.doesNotMatch(dashboardPage, /fillCount\.textContent/);
   assert.match(dashboardPage, /const fillRate = Number\(metrics\.fill_rate_percent\)/);
-  assert.match(dashboardPage, /key === 'fill_rate_percent' \? dashboardState\.formatPercent\(value\)/);
+  assert.match(dashboardPage,
+    /key === 'fill_rate_percent' \|\| key === 'match_success_rate'[\s\S]*?dashboardState\.formatPercent\(value\)/);
   assert.match(dashboardPage, /fillText\.textContent = `\$\{dashboardState\.formatPercent\(fillRate\)\} lấp đầy`/);
 });
 

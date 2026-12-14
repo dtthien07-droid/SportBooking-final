@@ -7,7 +7,9 @@
   const exportDownload = window.SportBookingExportDownload;
   const dashboardState = window.SportBookingDashboardState;
   const historyState = window.SportBookingHistoryState;
-  if (!state || !shell || !api || !exportDownload || !dashboardState || !historyState) {
+  const matchFormat = window.SportBookingMatchmakingFormat;
+  if (!state || !shell || !api || !exportDownload || !dashboardState
+      || !historyState || !matchFormat) {
     throw new Error('Thiếu cấu hình trang tổng quan quản trị.');
   }
 
@@ -25,7 +27,9 @@
     chart: document.getElementById('revenueChart'),
     chartTooltip: document.getElementById('revenueTooltip'),
     topCourts: document.getElementById('topCourts'),
-    manageFacilities: document.getElementById('manageFacilities')
+    manageFacilities: document.getElementById('manageFacilities'),
+    matchOverdueHealth: document.getElementById('matchOverdueHealth'),
+    matchOverdueLabel: document.getElementById('matchOverdueLabel')
   };
   const validRanges = new Set(['today', '7d', '30d']);
   const requestedRange = new URLSearchParams(window.location.search).get('range');
@@ -364,8 +368,13 @@
           : 'w-10 h-10 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-center text-slate-700 font-bold text-[14px] flex-shrink-0',
         `#${index + 1}`);
       const details = element('div', 'min-w-0');
+      const facilityName = String(court.facility_name || '').trim();
+      const courtName = matchFormat.courtDisplayName(
+        facilityName,
+        court.court_name
+      );
       const name = element('h4', 'text-[13px] font-bold text-slate-900 truncate',
-        `${court.facility_name || '—'} · ${court.court_name || '—'}`);
+        courtName ? `${facilityName || 'Cơ sở'} · ${courtName}` : facilityName || '—');
       const meta = element('p', 'text-[11px] text-slate-500 truncate',
         `${Number(court.booking_count) || 0} lượt đặt trong kỳ`);
       details.append(name, meta);
@@ -604,15 +613,23 @@
       }
       const metrics = result.kpis;
       for (const [key, value] of Object.entries(metrics)) {
+        const formatKpi = () => key === 'net_revenue'
+          ? money(value)
+          : key === 'fill_rate_percent' || key === 'match_success_rate'
+            ? dashboardState.formatPercent(value)
+            : String(Number(value) || 0);
         const target = document.querySelector(`[data-kpi="${key}"]`);
-        if (target) target.textContent = key === 'net_revenue'
-          ? money(value)
-          : key === 'fill_rate_percent' ? dashboardState.formatPercent(value) : String(Number(value) || 0);
+        if (target) target.textContent = formatKpi();
         const mockupTarget = document.querySelector(`[data-admin-kpi="${key}"]`);
-        if (mockupTarget) mockupTarget.textContent = key === 'net_revenue'
-          ? money(value)
-          : key === 'fill_rate_percent' ? dashboardState.formatPercent(value) : String(Number(value) || 0);
+        if (mockupTarget) mockupTarget.textContent = formatKpi();
       }
+      const overdueCount = Number(metrics.match_overdue_unprocessed);
+      const overdueView = dashboardState.getMatchOverdueViewModel(overdueCount);
+      elements.matchOverdueHealth.hidden = overdueView.hidden;
+      elements.matchOverdueHealth.className = overdueView.containerClass;
+      elements.matchOverdueHealth.classList.toggle('hidden', overdueView.hidden);
+      elements.matchOverdueLabel.className = overdueView.labelClass;
+      elements.matchOverdueLabel.textContent = overdueView.message;
       renderChart(result.series, elements.range.value);
       const statusCounts = result.bookings_by_status || {};
       document.querySelectorAll('[data-admin-booking-status]').forEach((target) => {
@@ -659,6 +676,14 @@
         '7d': '7 ngày qua',
         '30d': '30 ngày qua'
       }[elements.range.value]}`;
+      const matchPeriodLabel = document.getElementById('matchmakingPeriodLabel');
+      if (matchPeriodLabel) {
+        matchPeriodLabel.textContent = {
+          today: 'Hôm nay',
+          '7d': '7 ngày qua',
+          '30d': '30 ngày qua'
+        }[elements.range.value];
+      }
       renderTopCourts(result.top_courts || []);
       elements.message.dataset.kind = '';
       elements.message.textContent = `Đơn và doanh thu theo ngày tạo đơn; công suất theo ngày chơi: ${dashboardState.formatDate(result.range.from)} – ${dashboardState.formatDate(result.range.to)}.`;

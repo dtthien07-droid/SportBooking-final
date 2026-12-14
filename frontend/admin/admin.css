@@ -87,6 +87,40 @@ body.admin-body {
   padding: 0;
   list-style: none;
 }
+.admin-sidebar__item--nested {
+  display: grid;
+  gap: 2px;
+}
+.admin-sidebar__sublist {
+  display: grid;
+  gap: 2px;
+  margin: 0 0 4px 14px;
+  padding: 0 0 0 10px;
+  border-left: 1px solid #E2E8F0;
+  list-style: none;
+}
+.admin-sidebar__sublink {
+  display: flex;
+  min-height: 34px;
+  align-items: center;
+  padding: 7px 10px;
+  border-radius: 7px;
+  color: #64748B;
+  font-size: 12px;
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.admin-sidebar__sublink[href]:hover {
+  background: #F1F5F9;
+  color: #0F172A;
+}
+.admin-sidebar__sublink.is-active,
+.admin-sidebar__sublink[aria-current="page"] {
+  background: #ECFDF5;
+  color: #087A45;
+  font-weight: 600;
+}
 .admin-sidebar__link {
   display: flex;
   min-height: 38px;

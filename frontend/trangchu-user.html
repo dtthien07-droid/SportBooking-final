@@ -4,6 +4,7 @@
     <meta charset="utf-8">
     <meta content="width=device-width, initial-scale=1.0" name="viewport">
     <title>SportBooking - Trang chủ Đặt sân thể thao Hà Nội</title>
+    <link rel="stylesheet" href="/matchmaking/matchmaking.css">
 
 
 
@@ -17,6 +18,7 @@
             main > :last-child { margin-bottom: 0 !important; }
         }
         ::-webkit-scrollbar { display: none; }
+        [hidden] { display: none !important; }
     </style>
 
     <script src="https://cdn.tailwindcss.com"></script>
@@ -168,28 +170,63 @@
             <section id="matchmakingSection" data-matchmaking-controls hidden class="w-full py-12 px-margin bg-surface-container-low/60 border-y border-gray-100">
                 <div class="max-w-[1280px] mx-auto flex flex-col gap-8">
                     <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-                        <div>
-                            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-red-100 text-red-700 text-xs font-bold mb-1">
-                                <span>LIVE MATCHMAKING</span>
+                        <div class="flex flex-col items-start">
+                            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-red-100 text-red-700 text-xs font-bold">
+                                <span>TRẬN ĐANG CHỜ ĐỐI</span>
                             </div>
-                            <h2 class="text-2xl md:text-3xl font-extrabold text-on-surface">Các trận đấu đang chờ đối thủ hôm nay</h2>
-                            <p class="text-xs md:text-sm text-on-surface-variant mt-0.5">Tham gia giao lưu thể thao, tìm đồng đội ngang trình và chia sẻ chi phí sân minh bạch</p>
+                            <h2 id="matchmakingTitle" class="text-2xl md:text-3xl font-extrabold text-on-surface">Ghép đối cộng đồng</h2>
+                            <p class="text-xs md:text-sm text-on-surface-variant mt-0.5">Tìm đồng đội phù hợp, giao lưu thể thao và chia sẻ chi phí sân.</p>
                         </div>
-                        <a href="#" class="inline-flex items-center gap-1 text-sm font-bold text-secondary hover:text-secondary-container transition-colors group self-start sm:self-end">
+                        <a href="/phong-cho.html" class="inline-flex items-center gap-1 text-sm font-bold text-secondary hover:text-secondary-container transition-colors group self-start sm:self-end">
                             <span>Xem tất cả phòng chờ</span>
                             <svg class="text-[18px]" data-sb-icon="chevron_right"></svg>
                         </a>
                     </div>
-                    <div id="matchmakingEmpty" class="bg-surface-container-lowest rounded-2xl p-8 text-center text-on-surface-variant shadow-sm">
+                    <div id="matchmakingLoading" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                        <p class="col-span-full text-sm font-semibold text-on-surface-variant">Đang tải trận đấu...</p>
+                        <div class="h-56 animate-pulse rounded-2xl bg-surface-container-lowest"></div>
+                        <div class="h-56 animate-pulse rounded-2xl bg-surface-container-lowest"></div>
+                        <div class="h-56 animate-pulse rounded-2xl bg-surface-container-lowest"></div>
+                        <div class="h-56 animate-pulse rounded-2xl bg-surface-container-lowest"></div>
+                    </div>
+                    <div id="matchmakingError" class="rounded-2xl border border-error/20 bg-white p-8 text-center text-error shadow-sm" hidden>
+                        <p id="matchmakingErrorMessage">Không tải được danh sách trận. Vui lòng thử lại.</p>
+                        <button id="matchmakingRetry" type="button" class="mt-4 rounded-xl bg-primary px-4 py-2 text-sm font-bold text-white">Thử lại</button>
+                    </div>
+                    <p id="matchmakingJoinResult" class="rounded-xl bg-primary/10 p-4 text-center text-sm font-semibold text-primary" role="status" hidden></p>
+                    <p id="matchmakingOthersTitle" class="text-sm font-bold text-on-surface" hidden>Trận của người khác</p>
+                    <p id="matchmakingOthersEmpty" class="text-sm text-on-surface-variant" hidden>Chưa có trận nào của người khác.</p>
+                    <div class="relative">
+                        <button id="matchmakingPrev" type="button" aria-label="Trước" class="absolute left-0 top-1/2 z-10 hidden -translate-x-1/2 -translate-y-1/2 rounded-full bg-white p-3 shadow-md lg:inline-flex">‹</button>
+                        <div id="matchmakingList" class="flex snap-x snap-mandatory gap-4 overflow-x-auto pb-3" hidden></div>
+                        <button id="matchmakingNext" type="button" aria-label="Tiếp" class="absolute right-0 top-1/2 z-10 hidden translate-x-1/2 -translate-y-1/2 rounded-full bg-white p-3 shadow-md lg:inline-flex">›</button>
+                    </div>
+                    <div id="matchmakingGroupDivider" class="home-matchmaking-group-divider" hidden>
+                        <hr>
+                        <span>Trận của bạn</span>
+                        <hr>
+                    </div>
+                    <section id="matchmakingOwnedSection" hidden>
+                        <div class="mb-3" id="matchmakingOwnedHeading">
+                            <p id="matchmakingOwnedHeadingText" class="text-xs text-on-surface-variant">Trận của bạn đang hiển thị cho người chơi khác.</p>
+                        </div>
+                        <div id="matchmakingOwnedError" class="mt-3 rounded-2xl border border-error/20 bg-white p-6 text-center text-error shadow-sm" hidden>
+                            <p id="matchmakingOwnedErrorMessage">Không tải được trận của bạn. Vui lòng thử lại.</p>
+                            <button id="matchmakingOwnedRetry" type="button" class="mt-3 rounded-xl bg-primary px-4 py-2 text-sm font-bold text-white">Thử lại</button>
+                        </div>
+                        <div id="matchmakingOwnedList" class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"></div>
+                    </section>
+                    <div id="matchmakingEmpty" class="hidden bg-surface-container-lowest rounded-2xl p-8 text-center text-on-surface-variant shadow-sm">
                         <svg class="text-3xl" data-sb-icon="groups"></svg>
-                        <p class="mt-2">Chưa có dữ liệu trận giao lưu để hiển thị.</p>
+                        <p class="mt-2 font-bold text-on-surface">Hiện chưa có trận nào đang tìm đối</p>
+                        <p class="mt-1 text-sm">Hãy là người đầu tiên tạo yêu cầu tìm đối để kết nối với cộng đồng SportBooking.</p>
+                        <a href="/tim-san.html" class="mt-4 inline-flex rounded-xl bg-primary px-4 py-2 text-sm font-bold text-white">Đặt sân và tìm đối</a>
                     </div>
                 </div>
             </section>
             <section data-matchmaking-coming-soon class="w-full px-margin py-5">
                 <div class="mx-auto flex max-w-[1280px] items-center justify-between rounded-xl bg-surface-container-low px-4 py-3 text-sm text-on-surface-variant">
-                    <span>Tìm đối và ghép kèo</span>
-                    <span class="rounded-full bg-surface-container px-2.5 py-1 text-xs font-bold">Sắp có</span>
+                    <span>Ghép đối thi đấu</span>
                 </div>
             </section>
 
@@ -245,7 +282,7 @@
     <div data-shared-footer></div>
 
     <!-- SCRIPT ĐIỀU HƯỚNG VÀ XỬ LÝ DỮ LIỆU ĐỘNG -->
-    <script src="/shared/header-state.js" defer></script><script src="/shared/header.js" defer></script><script src="/shared/facilities-api.js" defer></script>
+    <script src="/shared/header-state.js" defer></script><script src="/shared/header.js" defer></script><script src="/shared/facilities-api.js" defer></script><script src="/matchmaking/matchmaking-format.js" defer></script><script src="/matchmaking/matchmaking-card.js" defer></script><script src="/matchmaking/matchmaking-view-model.js" defer></script><script src="/matchmaking/matchmaking-api.js" defer></script><script src="/matchmaking/join-confirmation.js" defer></script>
     <script src="/shared/support-constants.js" defer></script><script src="/shared/footer.js" defer></script><script src="/trangchu-user.js" defer></script>
 </body>
 </html>

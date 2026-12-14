@@ -1,3 +1,114 @@
+# 2026-12-14 — Nghiệm thu local Module 9 và Module 11
+- Roadmap chuyển Module 9 và Module 11 sang trạng thái **Hoàn thành (local)**.
+- Người dùng xác nhận đã kiểm tra thủ công giao diện hai module trên local và đạt; người dùng cũng xác nhận lịch ngày 27/12 đã có khung giờ.
+- Chạy lại trên `sportbooking_test`: backend `npm test` 194/194 đạt; frontend `npm test -- --frontend` 345/345 đạt.
+- Chưa triển khai lên Render/TiDB. Trước khi deploy Module 11, cần áp dụng và xác minh migration 011 và 012 trên đúng database của môi trường triển khai.
+
+# 2026-12-13 — Hoàn thiện Q1–Q7 giao diện và ghép đối
+- Lịch sử đặt sân gộp thẻ trận ghép vào tab Tất cả, phân biệt tab Trận ghép và áp dụng tìm kiếm/bộ lọc môn; lỗi tải trận ghép không làm hỏng danh sách đơn.
+- API kết quả ghép trả SĐT/email đối phương chỉ cho A/B khi `MATCHED`; trang kết quả dùng `tel:`/`mailto:`, không lộ contact trong API danh sách.
+- Tách trạng thái Hết hạn và hai nguồn hủy; RANDOM không chuyển `WAITING_RELAX`, không ghi nhãn nới lỏng sai.
+- Ẩn dòng Mã giao dịch khi không có mã thật; cập nhật ghi chú chia sẻ liên hệ và tài liệu nghiệp vụ/thiết kế.
+
+## 2026-12-13 — Khắc phục F1–F5 runtime tìm đối
+- Đọc-only `sportbooking_dev` xác nhận `match_requests.auto_relax` thiếu; `match_request_events` đủ cột. Không ghi hoặc chạy migration trên dev.
+- Gom đọc request qua repository chung cho booking detail/history/result; đọc fallback khi thiếu cột tùy chọn, lỗi schema trả 503 `MATCH_SCHEMA_NOT_READY`, lỗi bất ngờ có log/request ID; startup cảnh báo cột thiếu và lệnh migration.
+- Đúng lead theo giờ Việt Nam của slot đầu tiên và `MATCH_MIN_LEAD_MINUTES`: 8 giờ/180 phút được phép, 179 phút bị từ chối; lỗi schema không còn bị gán thành lỗi thiếu thời gian.
+- Chi tiết booking dùng chung một lần tải/view-model cho Live Radar và khối tìm đối; mở yêu cầu cập nhật tại chỗ, retry và thông báo lỗi có mã riêng.
+- Trang kết quả dùng `request_id`, hỗ trợ chủ trận/người xin ghép, ẩn contact, có state SEARCHING/EXPIRED/CANCELLED/MATCHED và retry; link thông báo truyền đúng ID.
+- HTTP tests trên `sportbooking_test`: schema đủ/thiếu `auto_relax`, thiếu bảng, lead-time, role A/B/third-party và nhất quán kết quả đạt. Browser thật xác nhận mở request, SEARCHING, MATCHED, trang kết quả A/B.
+- `node --check` 19/19; frontend 318/318 hai lượt. Backend 183/187 hai lượt; ba test ngoài phạm vi lỗi lặp lại ở admin (2) và facilities (1). `sportbooking_dev` cần migration trước khi thao tác ghi; Module 11 giữ trạng thái Đang làm.
+
+## 2026-12-13 — Khắc phục L1–L4 Module 11
+- GĐ1: gom URL tìm đối vào `matchmaking-api.js`, chuẩn hóa route miss thành `ROUTE_NOT_FOUND` và lỗi UI thân thiện; lịch sử người xin ghép dựa trên event `JOIN_REQUESTED`, nên yêu cầu đã hết hạn vẫn còn trong lịch sử. L1 URL cụ thể trong ảnh không có network trace để xác định; contract test trên `createApp` xác nhận các URL frontend hiện khai báo không rơi vào route miss.
+- GĐ2: migration runner chấp nhận cột `auto_relax` của migration 012 khi xác minh migration 011; HTTP test xác nhận bật/tắt, chuyển chu kỳ tự động, thông báo MATCH và `EXPIRED` khi không đủ thời gian. Cập nhật quy tắc, đặc tả và yêu cầu deploy TiDB.
+- GĐ3: ẩn hoàn toàn cảnh báo khi số quá hạn bằng 0; khi lớn hơn 0 hiển thị dải hổ phách có số lượng và hướng dẫn kiểm tra tác vụ nền.
+- Kiểm chứng trên `sportbooking_test`: migration 012 xác minh thành công; backend 179/179 hai lượt, frontend 313/313 hai lượt; `node --check` 187 JavaScript đạt.
+- Browser localhost chuyển hướng tới đăng nhập; chưa có phiên test để xem trạng thái UI: CHƯA XEM BẰNG TRÌNH DUYỆT.
+
+# 2026-12-13 — Cập nhật P1–P5 tìm đối
+- P1: trang chủ A hiển thị tối đa 5 yêu cầu của chủ; lỗi ẩn là lớp `.hidden` vẫn đặt `display:none` sau khi JS chỉ thay thuộc tính `hidden`.
+- P2–P3: dùng renderer thẻ chung, trạng thái/CTA và bố cục thống nhất; thêm điều hướng Phòng chờ dùng chung cùng tab lịch sử qua URL.
+- P4: chuyển trạng thái quá hạn ngay khi API đọc/ghi chạm request, giới hạn quét nền 15 giây; thêm ngưỡng quyết định, `auto_relax`, kiểm tra thể thức khi đã nới lỏng và migration 012.
+- P5: cập nhật nhãn và màu trung tính/đỏ theo số liệu của khối sức khỏe matchmaking.
+- Kiểm chứng trên `sportbooking_test`: migration 012 đã áp dụng/xác minh; backend 178/178 và frontend 304/304, mỗi suite chạy hai lượt; `node --check` 83 JS và `git diff --check` đạt.
+- Browser mở trang tĩnh nhưng API trả 403/tính năng không bật; không xác minh được các trạng thái UI yêu cầu và không chụp ảnh. Ghi đúng: CHƯA XEM BẰNG TRÌNH DUYỆT.
+
+# 2026-12-12 — Hoàn thiện GĐ1–GĐ5 Module 11 theo ảnh thật
+- Thêm `matchmaking-format.js` dùng chung cho enum, ngày, giờ, thời gian còn lại, đồng hồ và tên rút gọn; loại enum thô và "Trung binh" khỏi các trang Module 11.
+- Thêm `matchmaking-card.js` dùng chung cho trang chủ/phòng chờ, hai nút grid bằng nhau, trạng thái disabled/lý do và tên sân/cơ sở không lặp.
+- Thêm `GET /api/v1/match-requests/owned` trước route `:id`, chỉ trả yêu cầu của chính người xem; frontend trang chủ/phòng chờ hiện khu "Trận của bạn" và loại trận chủ khỏi danh sách xin ghép.
+- Sửa header/filter/footer phòng chờ: container/footer dùng chung, không overflow-x, filter wrap, tiêu đề không che bởi header sticky.
+- Chuẩn hóa khối tìm đối chi tiết booking và nhãn lịch sử; giữ polling và không dựng lại toàn trang.
+- GĐ1: route cố định `/match-config`, `/match-requests`, `/match-requests/mine`, `/match-requests/owned` được quét bằng createApp thật; id sai trả `INVALID_MATCH_REQUEST_ID` và message thân thiện. GĐ2–GĐ3: trang chủ/phòng chờ dùng Promise.allSettled cho hai khu, card owned/other dùng chung, modal chi tiết/xác nhận cùng thành phần, error map tiếng Việt, filter grid và polling 5 giây. GĐ4: quét M1/M2/M5/M7 đạt. GĐ5: dashboard chia hiện tại/kỳ, API/Excel/Top sân dùng dữ liệu thật.
+- Kiểm chứng cuối: backend 166/166 hai lượt, frontend 294/294 hai lượt, `node --check` 174/174 JS. Browser DOM thật CHƯA XEM BẰNG TRÌNH DUYỆT vì CDP timeout; không ghi PASS cho bố cục.
+
+# 2026-12-12 — Khắc phục cấu hình tìm đối sau điều hướng thật
+- Sửa race giữa `booking-page.js`/`booking-complete-page.js` và header dùng chung: hai trang chờ `SportBookingHeaderReady` trước khi render khả năng tìm đối, tránh cache trạng thái “Không thể tải cấu hình” khi config chưa sẵn sàng.
+- `GET /api/v1/match-config` được retry một lần khi lần đầu lỗi mạng hoặc HTTP không thành công; lần hai thành công thì `SportBookingConfig` được phục hồi trong cùng trang, không cần F5.
+- Ngưỡng 180 phút được hiển thị thống nhất bằng “3 giờ”; khung dưới ngưỡng hiện lý do và nút `Mời bạn bè` ngay lần đầu, khung đủ điều kiện cho phép mở tìm đối ngay.
+- Test hồi quy mô phỏng lần đầu thất bại/lần hai thành công đạt; test giao diện đủ/dưới ngưỡng đạt. Frontend suite 276/276, `git diff --check` đạt.
+- Chưa ghi request/response thực tế của browser điều hướng thật vì browser/CDP và server frontend 3100 không sẵn sàng trong lượt này; không tự suy đoán status hoặc response.
+
+# 2026-12-11 — Khắc phục lỗi Module 11 và chuyển hướng phòng chờ
+- Thêm Live Radar theo dữ liệu thật vào trang xác nhận đặt sân: trạng thái SEARCHING/WAITING_RELAX/MATCHED/CANCELLED/EXPIRED, countdown theo deadline backend, tiêu chí ghép, đối thủ/mã ghép, lịch thi đấu và nút dừng tìm đối; polling 5 giây chỉ làm refresh dữ liệu, không tự kết luận kết quả.
+- Bỏ nhãn “Sắp có” khỏi trang xác nhận/thông báo/chi tiết booking liên quan tới Module 11 và giữ tab/thao tác MATCH hoạt động theo feature flag backend.
+- Log/backend và metadata DB xác định nguyên nhân các API booking detail, pending hold, matchmaking list và expiry job lỗi là `ER_NO_SUCH_TABLE` (errno 1146, SQLSTATE 42S02): `sportbooking_dev` thiếu `match_requests` và `match_request_events`. Migration 011 đã được áp dụng theo phê duyệt; không tạo payment/booking giả và không dùng booking 67 để thanh toán/test.
+- Tiến trình backend đã chạy tự động hết hạn booking 67 khi lock quá hạn. SELECT-only xác nhận booking `EXPIRED`, payment `PENDING`, slot 76254 `AVAILABLE`, không có matchmaking request; không thực hiện ghi để khôi phục.
+- Bỏ mục “Tìm kiếm” khỏi header người chơi; trang danh sách dùng `/phong-cho.html`, URL cũ chỉ chuyển hướng tương thích. Trang chủ lấy dữ liệu phòng chờ từ API thật, có empty state yêu cầu, carousel; phòng chờ có lọc giờ bắt đầu, phân trang và chỉ công khai dữ liệu cần thiết.
+- Integration test trên `sportbooking_test` xác nhận GET booking và pending hold, thanh toán thành công tạo đúng một request, và list API trả pagination; fixture được cleanup. Matchmaking service 12/12, frontend suite 260/260, integration 1/1; syntax và `git diff --check` đạt.
+- Hoàn thiện list: API trả `SEARCHING` và `WAITING_RELAX` còn hiệu lực, chỉ booking `CONFIRMED`/payment `PAID` có slot tương lai; không loại request của chủ. Trang chủ/phòng chờ render trạng thái và tiêu chí thật, có loading/error/retry/empty state; trang chi tiết tải API theo `request_id`, dùng endpoint join có sẵn và không cho chủ tự xin ghép.
+- Notification `MATCH_REQUEST` điều hướng tới `/phong-cho.html?request_id=...`; SELECT-only trên `sportbooking_dev` xác nhận thông báo tạo request đang mang đúng `resource_id` (request 4 → notification 102; request 3 → notification 99). Không ghi dữ liệu DB.
+- Radar có vùng quét CSS xoay 360° liên tục, dùng `effective_status`/lý do từ backend, retry khi tải trạng thái lỗi và dừng polling khi backend trả trạng thái cuối; reload vẫn lấy trạng thái từ booking API. Test lượt này: backend matchmaking 16/16, frontend 268/268 (không chạy HTTP integration test cần DB), `node --check` và `git diff --check` đạt.
+- Browser localhost trả trang đăng nhập cho route được bảo vệ; chưa đăng nhập hoặc thanh toán trong browser. E2E bằng tài khoản test sẵn có và ghép thực tế vẫn **BLOCKED**, Module 11 chưa được nghiệm thu hoàn tất.
+
+# 2026-12-11 - Hoàn thiện điều hướng và giao diện tìm đối/ghep đối
+- Bản triển khai ban đầu đổi nhãn điều hướng tìm đối trên header thành “Tìm kiếm”; hạng mục này đã được thay thế bằng trang phòng chờ và không còn mục menu riêng.
+- Hoàn thiện trang phòng chờ với bộ lọc môn thể thao, khu vực, hình thức ghép, trình độ và ngày; có loading, empty, error và nút thử lại/xóa bộ lọc.
+- Trang chủ tải tối đa 6 yêu cầu đang hiệu lực từ API matchmaking, render card thật, carousel ngang trên desktop/mobile và empty state hướng dẫn đặt sân.
+- Backend lọc kết hợp thêm môn/khu vực/hình thức/trình độ nhưng không tạo API hoặc bảng dữ liệu trùng; quyền, booking/payment/criteria và trạng thái tiếp tục được backend kiểm tra.
+- Backend local port 3000 đã restart để nạp thay đổi. Test: matchmaking service 11/11; frontend 259/259; JavaScript syntax và `git diff --check` đạt. Chưa chạy integration DB hoặc browser E2E với tài khoản thật.
+
+# 2026-12-11 — Triển khai Module 11 tìm đối, ghép và nới lỏng
+- Tạo migration 011 cho `match_requests` và `match_request_events`, có FK/unique/index và constraint chu kỳ; migration đã được áp dụng và xác minh trước đó trên `sportbooking_test`. Không chạy lại migration trong lượt này do MySQL local không lắng nghe.
+- Tích hợp backend API/logic ghép, kiểm tra chủ booking/PAID/thời gian, criteria/profile và booking xung đột; khóa trạng thái trong transaction để chỉ có một người thắng, tạo một mã match, ghi `JOIN_REQUESTED`/`MATCHED` và thông báo MATCH. Có chu kỳ đầu, cửa sổ nới lỏng một lần, chu kỳ hai, worker hết hạn, đóng khi booking bị hủy và không sửa thanh toán ngoài luồng booking.
+- Thêm trang danh sách yêu cầu, xin ghép, kết quả/mã ghép/đóng góp; nối trạng thái detail/history và hành động nới lỏng/hủy; polling trang tìm đối 5 giây; thêm KPI tìm đối trong dashboard Admin. `MATCHMAKING_ENABLED` vẫn false.
+- Backend unit tests không dùng DB: 73/73; frontend tests: 254/254 (loại `booking-cancellation-http.test.js` vì cần MySQL); Module 11 service/detail/page tests tập trung: 21/21; JavaScript syntax và `git diff --check` đạt.
+- Chưa xác minh integration DB hoặc browser end-to-end: kết nối `127.0.0.1:3306` bị từ chối trong lượt này. Không chạy seed/reset/xóa dữ liệu, không dùng `sportbooking_dev`/DB từ xa, không bật flag, commit hoặc deploy.
+- Nghiệm thu bổ sung sau đó tái hiện lỗi payment thành công không tự tạo yêu cầu: `lockBooking()` thiếu `match_preference`. Đã bổ sung cột vào SELECT; test repository + matchmaking tập trung 11/11 và integration payment trên `sportbooking_test` 1/1 đạt. Fixture kiểm thử được dọn sạch và đối chiếu không còn user, facility, court, booking, request hoặc notification test.
+- Nghiệm thu Module 11 vẫn chưa hoàn tất: KPI Admin còn BLOCKED và các tiêu chí E2E khác chưa được tái xác minh. Roadmap vẫn giữ trạng thái hiện tại.
+
+# 2026-12-10 — Quản lý đánh giá trong Admin
+- Thêm mục con “Quản lý đánh giá” dưới “Cơ sở & Sân”; chuyển nội dung bằng query/history trên cùng trang, giữ nguyên màn hình và trạng thái quản lý cơ sở/sân.
+- Màn hình review dùng một dropdown phẳng “Cơ sở / Sân”: một lựa chọn “Tất cả cơ sở” và danh sách từng sân theo tên lấy động từ API. Giá trị lọc là ID sân, loại trùng bằng ID và làm mới danh sách khi mở view hoặc dữ liệu sân thay đổi; giữ lọc số sao/trạng thái, thống kê và phân trang đồng bộ, reset trang 1 khi đổi lựa chọn. Hiển thị ngày, tên hiển thị và nhãn “Người chơi ẩn danh”. API Admin không trả email/SĐT; chỉ giữ thao tác ẩn, không cho Admin sửa review.
+- API `GET /admin/reviews` bổ sung lọc `facility_id`; tiếp tục yêu cầu xác thực và quyền ADMIN.
+- Kiểm thử tập trung: backend review/repository/quyền Admin 10/10; frontend review/Admin 46/46; syntax và `git diff --check` đạt. Browser với API mock local (3 cơ sở, 6 sân, 25 đánh giá) xác nhận lọc cơ sở/sân, sao/trạng thái, phân trang và quay lại màn hình Cơ sở & Sân; request 200, không lỗi Console. Integration DB không chạy; không kết nối database, chạy migration hoặc seed.
+
+# 2026-12-09 — Lịch 14 ngày và lựa chọn đánh giá ẩn danh
+- Generator slot chạy theo cửa sổ trượt 14 ngày tính theo giờ Việt Nam, lấy giờ mở/đóng và giá từng sân/cơ sở từ dữ liệu nghiệp vụ; không tạo slot đã qua, không vượt closing_time, giữ unique slot và bảo toàn slot LOCKED/BOOKED.
+- Server chạy generator một lần lúc khởi động và định kỳ mỗi giờ; một chạy trùng có 0 slot thêm. Trong `sportbooking_dev`, backup trước ghi đã tạo tại session; 29 sân đã được sinh 5.941 slot cho 09/12/2026–22/12/2026, lần hai `slots_added=0`.
+- Database chưa có bảng/cột ngày nghỉ, nên theo xác nhận kế hoạch chỉ dùng opening_time/closing_time hiện có; không tự thêm cấu hình ngày nghỉ chưa được cung cấp.
+- Thêm migration 010 `reviews.is_anonymous BOOLEAN NOT NULL DEFAULT FALSE`; review cũ mặc định hiển thị tên. Public API dùng tên công khai hoặc “Người chơi ẩn danh” và không trả email/SĐT.
+- Form lịch sử có radio hiển thị tên tài khoản/ẩn danh, create/update truyền boolean và form sửa giữ lựa chọn từ API.
+- Kiểm thử tập trung backend: 7/7 đạt; frontend review module: 3/3 đạt. Chrome port 3187 mở trang đăng nhập/API public thành công, nhưng không có tài khoản thật để tạo/sửa review và xác minh lưu database qua browser trong lượt này.
+
+# 2026-12-09 — Sửa lỗi lưu đánh giá khi nhận xét để trống
+- Nguyên nhân gốc: tiến trình backend local trên port 3000 đã được khởi động trước khi source hỗ trợ `is_anonymous`, nên validator trong process cũ từ chối payload mới bằng `INVALID_REVIEW`. Đã khởi động lại backend local để nạp code hiện hành, không sửa `.env`.
+- Request create/update gửi `{ rating: number, comment: string, is_anonymous: boolean }`; comment rỗng được chuẩn hóa thành `NULL`, đồng thời validation chấp nhận `comment: null`.
+- Trường không hỗ trợ nay trả lỗi nêu rõ field bị từ chối; frontend tiếp tục hiển thị nội dung lỗi cụ thể từ API.
+- Kiểm thử: service 7/7, API payload 2/2, review module 3/3, booking history 32/32. Không ghi review vào database.
+
+# 2026-12-09 — Triển khai và khắc phục Module 9 đánh giá sân
+- Thêm migration 009 cho bảng `reviews`: `booking_id` unique, FK booking/user/court, rating 1–5, trạng thái `VISIBLE/HIDDEN`, timestamp DATETIME(3), index court/status/time và user/time.
+- Thêm domain backend review với API tạo/sửa review của booking hoàn thành, đọc summary/list công khai, đọc review của chính chủ đơn, và admin xem/lọc/ẩn review bằng transaction + audit.
+- Loại bỏ `courts.initial_rating` khỏi điểm/điểm trung bình review; public facility/court chỉ trả điểm aggregate từ review công khai. Khi chưa có review hiển thị `Chưa có đánh giá`, khi API lỗi hiển thị trạng thái lỗi riêng.
+- Nối form đánh giá/chỉnh sửa vào lịch sử, phân trang và trạng thái tải/lỗi/rỗng vào chi tiết sân, cùng khu vực quản lý/ẩn review trong trang quản trị hiện có.
+- Tách nút xem vé khỏi hành động đánh giá; booking phải có trạng thái DB và trạng thái hiển thị `COMPLETED` mới được đánh giá. Giữ nguyên kiểm tra chủ booking và trạng thái review.
+- API đọc review công khai không còn bị middleware xác thực của router facilities chặn khi request rơi qua router; các route facilities vẫn xác thực riêng, còn tạo/sửa/ẩn review giữ nguyên xác thực và phân quyền.
+- Tải summary và danh sách độc lập, phân biệt API lỗi với danh sách rỗng, giữ lỗi HTTP và cho retry; không thay dữ liệu lỗi bằng dữ liệu giả.
+- Kiểm thử: frontend 246/246; Module 9 service + integration 13/13; auth/booking/status regression 19/19; JavaScript syntax và diff check đạt. Chrome với API mock: xác nhận click mở form, tạo/sửa và refresh trạng thái, empty/error/retry, gold styling và mobile không tràn ngang. Đây không phải kiểm thử UI với backend đăng nhập thật; focus-visible/disabled chưa được đo kết luận. API review ẩn danh trên `sportbooking_dev` loopback trả summary/list 200 với body rỗng hợp lệ; test integration trên `sportbooking_test` xác nhận create/update/admin không xác thực bị từ chối. Không chạy migration/seed và không ghi dữ liệu vào `sportbooking_dev`.
+- Audit chỉ đọc khung giờ `sportbooking_dev`: không có `time_slots` cho bất kỳ sân nào trong 2026-12-09–2026-12-22; dữ liệu hiện có kết thúc 2026-11-29. Vì vậy không thể xác minh hiển thị khung tương lai có dữ liệu; không chạy slot generator và không thay đổi database. UI hiện tại đọc đúng court ID/ngày được chọn; cần bổ sung dữ liệu theo quy trình được duyệt trước khi kiểm tra end-to-end.
+
 # 2026-12-09 — Hardening production và hoàn thiện quản trị cơ sở/sân
 - Production chỉ nhận DB `sportbooking`, từ chối user root (kể cả tên TiDB kết thúc `.root`) và mật khẩu DB rỗng, yêu cầu `DB_SSL=true` và `COOKIE_SECURE=true`; development/test không áp guard production và localhost hỗ trợ `DB_SSL=false`.
 - Slot generator mặc định tắt trong production; bật tường minh mới chạy. `.env.example` tắt rõ slot generation để kiểm thử. Lỗi DB được ghi có cấu trúc với timestamp, code, errno, sqlState, module/operation và request ID, không ghi message/stack/SQL/parameters; phản hồi lỗi nội bộ vẫn chung.
@@ -296,3 +407,16 @@
 - Khung `LOCKED`/`BOOKED` và `booking_slots.price_at_booking` không bị đổi; sinh khung lặp lại chỉ báo số đã có. Mọi lần sinh/cập nhật giá ghi audit cùng transaction; GET khung hỗ trợ weak ETag/304.
 - Thêm trang `quan-tri-khung-gio-gia.html` với chọn cơ sở/sân/ngày, trạng thái bằng chữ, xem trước giá và tạo khoảng ngày; polling qua admin shell.
 - HTTP integration GĐ0–4 đạt; kiểm tra trình duyệt: **Chờ người dùng xác nhận**. GĐ5–6 còn lại.
+# 2026-12-12 — Chuẩn hóa lịch tìm đối Module 11
+- Thêm module thuần `backend/src/matchmaking/match-schedule.js` đọc `MATCH_MIN_LEAD_MINUTES` (180), `MATCH_CLOSE_BEFORE_MINUTES` (120), `MATCH_CYCLE_OVERRIDE_MINUTES`; thêm `GET /api/v1/match-config`.
+- Thay hằng số 30 phút ở tạo booking/mở tìm đối bằng lead 180 phút; bỏ 30 phút khỏi logic và chuỗi giao diện liên quan ghép đối.
+- Chu kỳ 1 dùng 40% searchable clamp 10 phút–72 giờ, quyết định nới lỏng dùng 5% clamp 10 phút–6 giờ, chu kỳ 2 kéo đến hard stop; không cho nới lỏng nếu còn dưới 10 phút.
+- Giao diện đặt sân bỏ “Quét quanh bán kính 5km”, hiển thị lý do cấu hình từ API; không hard-code ngưỡng mới trong HTML/JS.
+- Cập nhật business-flow/spec/backend README; test đơn vị lịch trình và matchmaking 18/18, frontend 269/269. Chưa chạy xác nhận trình duyệt/HTTP integration MySQL trong lượt này.
+# 2026-12-12 — Tiếp tục hoàn thiện Module 11
+- Migration 011 thêm `relaxed`, `cycle_ends_at`, `decision_ends_at`; migrate-bookings backfill và xác minh idempotent trên `sportbooking_test`.
+- API phòng chờ loại chủ yêu cầu, kiểm tra tài khoản ACTIVE/profile/hardStop, trả `server_time`, `can_join`, `join_block_reason` và profile-match; thêm `/match-requests/mine`.
+- Lưới giờ BOOKED trả `match_request` cho request SEARCHING, chủ đơn nhận `is_owner`; frontend grid thêm nhãn Xin ghép và điều hướng xác nhận.
+- HTTP integration MySQL xác nhận thanh toán→request, hai B đồng thời chỉ một thành công, notification A/B, lưới giờ và lịch trận ghép B.
+- Trang kết quả ghép có dữ liệu thật; lịch sử có tab Trận ghép; trang thành công có Tìm đối/Mời bạn bè theo cấu hình.
+- Backend matchmaking unit 20/20, frontend 269/269, integration matchmaking-payment 1/1. Browser E2E chưa chạy; backend tổng còn 6 đỏ baseline ở slot generator/admin ngoài phạm vi Module 11.

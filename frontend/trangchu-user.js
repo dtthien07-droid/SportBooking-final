@@ -198,3 +198,181 @@
 
   load();
 })();
+
+(() => {
+  const section = document.getElementById('matchmakingSection');
+  const loading = document.getElementById('matchmakingLoading');
+  const error = document.getElementById('matchmakingError');
+  const errorMessage = document.getElementById('matchmakingErrorMessage');
+  const retry = document.getElementById('matchmakingRetry');
+  const ownedError = document.getElementById('matchmakingOwnedError');
+  const ownedErrorMessage = document.getElementById('matchmakingOwnedErrorMessage');
+  const ownedRetry = document.getElementById('matchmakingOwnedRetry');
+  const joinResult = document.getElementById('matchmakingJoinResult');
+  const empty = document.getElementById('matchmakingEmpty');
+  const list = document.getElementById('matchmakingList');
+  const ownedSection = document.getElementById('matchmakingOwnedSection');
+  const ownedList = document.getElementById('matchmakingOwnedList');
+  const ownedHeadingText = document.getElementById('matchmakingOwnedHeadingText');
+  const othersTitle = document.getElementById('matchmakingOthersTitle');
+  const groupDivider = document.getElementById('matchmakingGroupDivider');
+  const othersEmpty = document.getElementById('matchmakingOthersEmpty');
+  const title = document.getElementById('matchmakingTitle');
+  const prev = document.getElementById('matchmakingPrev');
+  const next = document.getElementById('matchmakingNext');
+  if (!section || !list) return;
+  let matchmakingTimer = null;
+  let matchmakingLoading = false;
+  let matchmakingLoaded = false;
+  let matchmakingServerTime = null;
+
+  function updateCarouselArrows() {
+    const scrollWidth = Number(list.scrollWidth) || 0;
+    const clientWidth = Number(list.clientWidth) || 0;
+    const scrollLeft = Number(list.scrollLeft) || 0;
+    if (prev) prev.hidden = scrollWidth <= clientWidth || scrollLeft <= 1;
+    if (next) next.hidden = scrollWidth <= clientWidth
+      || scrollLeft + clientWidth >= scrollWidth - 1;
+  }
+
+  function stopCardTimers(container) {
+    for (const card of container.children || []) {
+      card._stopCountdown?.();
+    }
+  }
+
+  function makeCard(request) {
+    return window.SportBookingMatchmakingCard.createCard(request, {
+      serverTime: matchmakingServerTime,
+      onJoin: (id) => window.SportBookingJoinConfirmation?.open(id),
+      onDetail: (id) => window.SportBookingJoinConfirmation?.open(id, { mode: 'detail' })
+    });
+  }
+
+  async function loadMatchmaking({ quiet = false } = {}) {
+    if (!window.SportBookingConfig?.matchmakingEnabled || matchmakingLoading) return;
+    matchmakingLoading = true;
+    section.hidden = false;
+    if (prev) prev.hidden = true;
+    if (next) next.hidden = true;
+    if (!quiet) loading.hidden = false;
+    error.hidden = true;
+    if (ownedError) ownedError.hidden = true;
+    if (!quiet) {
+      empty.hidden = true;
+      list.hidden = true;
+    }
+    const scrollLeft = list.scrollLeft || 0;
+    try {
+      const [listSettled, ownedSettled] = await Promise.allSettled([
+        window.SportBookingMatchmakingApi.listRequests({ page_size: 50 }),
+        window.SportBookingMatchmakingApi.getOwnedRequests()
+      ]);
+      const listFailed = listSettled.status === 'rejected'
+        || !Array.isArray(listSettled.value?.match_requests);
+      const ownedFailed = ownedSettled.status === 'rejected'
+        || !Array.isArray(ownedSettled.value?.match_requests);
+      const listFailure = listSettled.status === 'rejected'
+        ? listSettled.reason
+        : new TypeError('Danh sách tìm đối không hợp lệ.');
+      const ownedFailure = ownedSettled.status === 'rejected'
+        ? ownedSettled.reason
+        : new TypeError('Danh sách trận của bạn không hợp lệ.');
+      const result = listFailed ? null : listSettled.value;
+      const ownedResult = ownedFailed ? null : ownedSettled.value;
+      const featured = listFailed ? [] : result.match_requests.filter((request) =>
+        ['SEARCHING', 'WAITING_RELAX'].includes(request.status)
+        && request.is_owner !== true
+      ).slice(0, 10);
+      const owned = ownedFailed ? [] : ownedResult.match_requests.filter((request) =>
+        ['SEARCHING', 'WAITING_RELAX', 'MATCHED'].includes(request.status)
+      ).slice(0, 5);
+      matchmakingServerTime = result?.server_time
+        || ownedResult?.server_time || new Date().toISOString();
+      const model = window.SportBookingMatchmakingViewModel.getHomeViewModel({
+        requests: featured,
+        ownedRequests: owned,
+        requestsError: listFailed,
+        ownedError: ownedFailed
+      });
+      loading.hidden = true;
+      matchmakingLoaded = !listFailed || !ownedFailed;
+      prev.hidden = true;
+      next.hidden = true;
+      ownedSection.hidden = !model.showOwned && !model.showOwnedError;
+      ownedList.hidden = !model.showOwned;
+      const showGroupLabels = model.showOwned && model.requestsState === 'data';
+      if (othersTitle) othersTitle.hidden = !showGroupLabels;
+      if (groupDivider) groupDivider.hidden = !showGroupLabels;
+      if (ownedHeadingText) ownedHeadingText.hidden = !showGroupLabels;
+      if (ownedError) ownedError.hidden = !model.showOwnedError;
+      if (ownedErrorMessage) {
+        ownedErrorMessage.textContent =
+          window.SportBookingMatchmakingApi.getUserFacingErrorMessage(ownedFailure);
+      }
+      stopCardTimers(ownedList);
+      ownedList.replaceChildren(...(model.showOwned ? owned.map((request) => (
+        window.SportBookingMatchmakingCard.createCard(request, {
+          serverTime: ownedResult.server_time || matchmakingServerTime,
+          owned: true,
+          onCancel: (id) => window.SportBookingMatchmakingApi.cancelRequest(id)
+            .then(() => loadMatchmaking())
+        })
+      )) : []));
+      if (othersEmpty) othersEmpty.hidden = model.ownedState !== 'data'
+        || model.requestsState !== 'empty';
+      if (model.showRequestsError) {
+        error.hidden = false;
+        errorMessage.textContent =
+          window.SportBookingMatchmakingApi.getUserFacingErrorMessage(listFailure);
+        list.replaceChildren();
+        list.hidden = true;
+        empty.hidden = true;
+      } else if (model.requestsState === 'empty') {
+        list.replaceChildren();
+        list.hidden = true;
+        empty.hidden = model.ownedState === 'data';
+      } else {
+        stopCardTimers(list);
+        list.replaceChildren(...model.requests.map(makeCard));
+        list.hidden = false;
+        empty.hidden = true;
+      }
+      updateCarouselArrows();
+      list.scrollLeft = scrollLeft;
+    } catch (loadError) {
+      loading.hidden = true;
+      error.hidden = false;
+      list.replaceChildren();
+      list.hidden = true;
+      empty.hidden = true;
+      errorMessage.textContent =
+        window.SportBookingMatchmakingApi.getUserFacingErrorMessage(loadError);
+      if (prev) prev.hidden = true;
+      if (next) next.hidden = true;
+    } finally {
+      matchmakingLoading = false;
+    }
+  }
+
+  retry?.addEventListener('click', () => loadMatchmaking());
+  ownedRetry?.addEventListener('click', () => loadMatchmaking());
+  prev?.addEventListener('click', () => list.scrollBy({ left: -320, behavior: 'smooth' }));
+  next?.addEventListener('click', () => list.scrollBy({ left: 320, behavior: 'smooth' }));
+  list.addEventListener('scroll', updateCarouselArrows);
+  window.addEventListener('resize', updateCarouselArrows);
+
+  function initializeMatchmaking() {
+    if (!window.SportBookingConfig?.matchmakingEnabled) return;
+    loadMatchmaking();
+    if (!matchmakingTimer) {
+      matchmakingTimer = window.setInterval(() => {
+        if (!document.hidden && matchmakingLoaded) loadMatchmaking({ quiet: true });
+      }, 5000);
+    }
+  }
+
+  if (window.SportBookingConfig) initializeMatchmaking();
+  else window.addEventListener('sportbooking:user-ready', initializeMatchmaking, { once: true });
+  window.addEventListener('pagehide', () => window.clearInterval(matchmakingTimer), { once: true });
+})();

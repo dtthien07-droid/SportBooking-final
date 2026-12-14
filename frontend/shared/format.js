@@ -47,9 +47,18 @@
     return `Mở cửa: ${opening}${opening && closing ? ' - ' : ''}${closing}`;
   }
 
+  function formatMatchLeadMinutes(minutes) {
+    if (minutes === null || minutes === undefined || String(minutes).trim() === '') return '';
+    const value = Number(minutes);
+    if (!Number.isFinite(value) || value < 0) return '';
+    if (value % 60 === 0) return `${value / 60} giờ`;
+    return `${value} phút`;
+  }
+
   return {
     formatBookingCode,
     formatFacilityRating,
+    formatMatchLeadMinutes,
     formatOpeningHours,
     formatVietnamDateTime,
     maskPhone

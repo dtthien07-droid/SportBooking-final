@@ -314,9 +314,11 @@ test('admin shell creates the shared navigation without the system settings item
   const labelIndexes = labels.map((label) => shellScript.indexOf(`label: '${label}'`));
   assert.ok(labelIndexes.every((index) => index >= 0));
   assert.deepEqual(labelIndexes, labelIndexes.slice().sort((a, b) => a - b));
+  assert.match(shellScript, /children:\s*\[\s*\{\s*key: 'reviews', label: 'Quản lý đánh giá', href: '\/quan-tri-san\.html\?view=reviews'/);
+  assert.match(shellScript, /admin-sidebar__sublist/);
   assert.match(html, /data-admin-sidebar/);
   assert.doesNotMatch(shellScript, /Cài đặt hệ thống/);
-  assert.equal((shellScript.match(/href: '\/quan-tri-/g) || []).length, 4);
+  assert.equal((shellScript.match(/href: '\/quan-tri-/g) || []).length, 5);
   assert.doesNotMatch(shellScript, /localStorage|material-symbols-outlined|check-in|\bVIP\b|\bGold\b|\bTennis\b|bùng cọc/i);
   assert.match(adminCss, /@media \(max-width: 900px\)[\s\S]*?\.admin-sidebar__list\s*\{[^}]*overflow-x: auto/);
 });
@@ -329,6 +331,39 @@ test('polling backoff returns to five seconds after success and caps at thirty s
   assert.match(shellScript, /controller\.signal\.aborted/);
   assert.match(shellScript, /document\.visibilityState === 'hidden'/);
   assert.match(shellScript, /document\.removeEventListener\('visibilitychange'/);
+});
+
+test('facility and review navigation use the same subview-aware sidebar', () => {
+  const makeLink = (adminNav) => {
+    const classes = new Set();
+    const attributes = new Map();
+    return {
+      dataset: { adminNav },
+      classes,
+      attributes,
+      classList: {
+        toggle(name, enabled) {
+          if (enabled) classes.add(name);
+          else classes.delete(name);
+        }
+      },
+      setAttribute(name, value) { attributes.set(name, String(value)); },
+      removeAttribute(name) { attributes.delete(name); }
+    };
+  };
+  const facilityLink = makeLink('facilities');
+  const reviewLink = makeLink('reviews');
+  const pageDocument = {
+    querySelectorAll() { return [facilityLink, reviewLink]; }
+  };
+
+  adminShell.setActiveAdminNav('reviews', pageDocument);
+  assert.equal(facilityLink.classes.has('is-active'), false);
+  assert.equal(reviewLink.classes.has('is-active'), true);
+  assert.equal(reviewLink.attributes.get('aria-current'), 'page');
+  adminShell.setActiveAdminNav('facilities', pageDocument);
+  assert.equal(facilityLink.classes.has('is-active'), true);
+  assert.equal(reviewLink.attributes.has('aria-current'), false);
 });
 
 test('user management uses the shared guarded shell, draft filters, and safe rendering', () => {

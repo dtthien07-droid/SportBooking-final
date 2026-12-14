@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const MatchmakingFormat = require('../matchmaking/matchmaking-format.js');
 const {
   formatCountdown,
   getBookingStatusLabel,
@@ -207,7 +208,12 @@ function renderedCardSnapshot(card) {
   });
 }
 
-function createHistoryPageRuntime(record, facilityImageUrl = null) {
+function createHistoryPageRuntime(
+  record,
+  facilityImageUrl = null,
+  reviewResult = { review: null },
+  historyOptions = {}
+) {
   const templateMarkup = /<template id="booking-card-template">([\s\S]*?)<\/template>/.exec(historyHtml)?.[1];
   const templateArticle = /<article\b[\s\S]*?<\/article>/.exec(templateMarkup || '')?.[0];
   const templateTree = parseElements(templateArticle || '')[0];
@@ -267,6 +273,12 @@ function createHistoryPageRuntime(record, facilityImageUrl = null) {
       return [];
     }
 
+    closest(selector) {
+      if (selector === '[data-cancel-action]' && this.dataset.cancelAction !== undefined) return this;
+      if (selector === '[data-review-action]' && this.dataset.reviewAction !== undefined) return this;
+      return null;
+    }
+
     replaceChildren(...children) {
       this.children = children;
       for (const child of children) child.parentNode = this;
@@ -285,6 +297,10 @@ function createHistoryPageRuntime(record, facilityImageUrl = null) {
   const assignedUrls = [];
   const cancellationOpenIds = [];
   const apiCalls = [];
+  const bookingListRequests = [];
+  const matchApiCalls = [];
+  const requestTimings = [];
+  const reviewCalls = [];
   let summaryCalls = 0;
   let onCancelled;
   let card;
@@ -296,6 +312,7 @@ function createHistoryPageRuntime(record, facilityImageUrl = null) {
           card.elementTree = JSON.parse(JSON.stringify(templateTree));
           card.querySelector('[data-booking-image]').alt = '';
           card.querySelector('[data-primary-action]').hidden = true;
+          card.querySelector('[data-soon-action]').hidden = true;
           return card;
         }
       }
@@ -308,16 +325,27 @@ function createHistoryPageRuntime(record, facilityImageUrl = null) {
     'next-page', 'search-input', 'sport-filter', 'stat-upcoming-count',
     'stat-completed-count', 'stat-total-spent', 'cancel-result-message',
     'count-all', 'count-upcoming', 'count-payment-pending', 'count-completed',
-    'count-cancelled', 'count-expired'
+    'count-cancelled', 'count-expired', 'count-matches',
+    'history-match-error', 'history-match-error-message', 'history-match-retry',
+    'review-modal', 'review-modal-close',
+    'review-modal-court', 'review-form', 'review-rating', 'review-comment',
+    'review-comment-count', 'review-name-public', 'review-name-anonymous',
+    'review-error', 'review-submit'
   ];
   const elements = new Map(ids.map((id) => [id, new FakeNode()]));
   elements.set('bookings-list', list);
   elements.set('booking-card-template', template);
+  const statusTabs = ['all', 'upcoming', 'payment-pending', 'completed', 'cancelled', 'expired', 'matches']
+    .map((filter) => {
+      const tab = new FakeNode();
+      tab.dataset.filter = filter;
+      return tab;
+    });
   const facilityAddress = 'Đường Nguyễn Văn A, phường B, quận C, thành phố D '.repeat(5);
   const window = {
     location: {
       pathname: '/lich-su-dat-san.html',
-      search: '',
+      search: historyOptions.search || '',
       hash: '',
       assign(url) { assignedUrls.push(url); }
     },
@@ -326,16 +354,35 @@ function createHistoryPageRuntime(record, facilityImageUrl = null) {
     setTimeout() { return 1; },
     clearTimeout() {},
     addEventListener() {},
+    SportBookingConfig: historyOptions.matchmakingConfigMissing
+      ? undefined
+      : { matchmakingEnabled: historyOptions.matchmakingEnabled === true },
     SportBookingHistoryState: require('../booking/booking-history-state.js'),
     SportBookingApi: {
-      async listBookings() {
+      async listBookings(options = {}) {
+        requestTimings.push({ name: 'listBookings', startedAt: Date.now() });
         apiCalls.push('listBookings');
+        bookingListRequests.push(options);
+        if (Number(options.pageSize) > 50) {
+          const error = new Error('page_size exceeds the maximum of 50.');
+          error.status = 400;
+          throw error;
+        }
+        const records = Array.isArray(record) ? record : [record];
+        const requestedPageSize = Number(options.pageSize) || 10;
+        const requestedPage = Number(options.page) || 1;
+        const start = (requestedPage - 1) * requestedPageSize;
         return {
-          bookings: Array.isArray(record) ? record : [record],
-          pagination: { page: 1, total_pages: 1, total: 1 }
+          bookings: records.slice(start, start + requestedPageSize),
+          pagination: {
+            page: requestedPage,
+            total_pages: Math.ceil(records.length / requestedPageSize),
+            total: records.length
+          }
         };
       },
       async getBookingSummary() {
+        requestTimings.push({ name: 'getBookingSummary', startedAt: Date.now() });
         apiCalls.push('getBookingSummary');
         summaryCalls++;
         return {
@@ -375,19 +422,75 @@ function createHistoryPageRuntime(record, facilityImageUrl = null) {
         };
       }
     },
+    SportBookingMatchmakingApi: {
+      endpointContract: [
+        { name: 'getMyMatches', path: '/api/v1/match-requests/mine' },
+        { name: 'getOwnedRequests', path: '/api/v1/match-requests/owned' }
+      ],
+      async getMyMatches(options) {
+        const call = { source: 'joined', options, startedAt: Date.now() };
+        matchApiCalls.push(call);
+        requestTimings.push({ name: 'getMyMatches', startedAt: call.startedAt });
+        if (historyOptions.matchDelayMs) {
+          await new Promise((resolve) => setTimeout(resolve, historyOptions.matchDelayMs));
+        }
+        call.durationMs = Date.now() - call.startedAt;
+        if (historyOptions.failJoined) throw new Error('joined history unavailable');
+        return {
+          match_requests: historyOptions.joinedMatches || [],
+          pagination: {
+            page: options.page,
+            total_pages: Math.ceil((historyOptions.joinedMatches || []).length / options.page_size),
+            total: (historyOptions.joinedMatches || []).length
+          }
+        };
+      },
+      async getOwnedRequests(options) {
+        const call = { source: 'owned', options, startedAt: Date.now() };
+        matchApiCalls.push(call);
+        requestTimings.push({ name: 'getOwnedRequests', startedAt: call.startedAt });
+        if (historyOptions.matchDelayMs) {
+          await new Promise((resolve) => setTimeout(resolve, historyOptions.matchDelayMs));
+        }
+        call.durationMs = Date.now() - call.startedAt;
+        if (historyOptions.failOwned) throw new Error('owned history unavailable');
+        return {
+          match_requests: historyOptions.ownedMatches || [],
+          pagination: {
+            page: options.page,
+            total_pages: Math.ceil((historyOptions.ownedMatches || []).length / options.page_size),
+            total: (historyOptions.ownedMatches || []).length
+          }
+        };
+      },
+      getUserFacingErrorMessage: () => 'Không tải được thông tin tìm đối. Vui lòng thử lại.',
+      logFailure() {}
+    },
+    SportBookingReviewsApi: {
+      async getOwn(id) {
+        reviewCalls.push(String(id));
+        return typeof reviewResult === 'function'
+          ? reviewResult(String(id), reviewCalls.length)
+          : reviewResult;
+      }
+    },
     SportBookingCancellationDialog: {
       initialize: ({ onCancelled: callback }) => {
         onCancelled = callback;
         return { open(id) { cancellationOpenIds.push(id); } };
       }
     },
-    SportBookingBackNav: { buildDetailUrl: () => '/chi-tiet-don-dat-san.html?booking_id=42' },
-    SportBookingIcons: { setIcon(node, icon) { node.icon = icon; } }
+    SportBookingBackNav: {
+      buildDetailUrl: () => '/chi-tiet-don-dat-san.html?booking_id=42',
+      buildTicketUrl: () => '/ve-dien-tu.html?booking_id=42'
+    },
+    SportBookingIcons: { setIcon(node, icon) { node.icon = icon; } },
+    SportBookingMatchmakingFormat: MatchmakingFormat
   };
   const document = {
     hidden: false,
     addEventListener() {},
-    querySelectorAll: () => [],
+    querySelectorAll: (selector) => selector === '.status-tab' ? statusTabs : [],
     getElementById: (id) => elements.get(id),
     createElement: (tagName) => new FakeNode(tagName)
   };
@@ -397,17 +500,162 @@ function createHistoryPageRuntime(record, facilityImageUrl = null) {
     setImmediate(() => resolve({
       card,
       facilityAddress,
-      image: card.querySelector('[data-booking-image]'),
-      imageFrame: card.querySelector('[data-detail-image-link]'),
+      image: card ? card.querySelector('[data-booking-image]') : null,
+      imageFrame: card ? card.querySelector('[data-detail-image-link]') : null,
       assignedUrls,
       cancellationOpenIds,
       list,
       elements,
       apiCalls,
+      bookingListRequests,
+      matchApiCalls,
+      requestTimings,
+      statusTabs,
+      flush: () => new Promise((resolve) => setImmediate(resolve)),
+      reviewCalls,
       onCancelled
     }));
   });
+
 }
+
+function matchHistoryEntry(id, matchedAt, sportType = 'BADMINTON', facilityName = 'Sân mẫu') {
+  return {
+    id,
+    matched_at: matchedAt,
+    match_code: `MATCH-${id}`,
+    booking_code: `BOOK-${id}`,
+    sport_type: sportType,
+    facility_name: facilityName,
+    court_name: 'Sân 1',
+    service_date: matchedAt.slice(0, 10),
+    starts_at: '10:00:00',
+    ends_at: '11:00:00',
+    contribution_amount: '50000'
+  };
+}
+
+test('tab Tất cả gộp đơn và trận ghép theo thời gian mới nhất, đồng bộ số đếm', async () => {
+  const bookingRecord = booking('COMPLETED', 'COMPLETED', {
+    booking_code: 'BOOKING-1',
+    created_at: '2026-12-10T10:00:00+07:00',
+    slots: [{
+      facility_id: '7',
+      sport_type: 'BADMINTON',
+      service_date: '2026-12-10',
+      starts_at: '11:00:00',
+      ends_at: '12:00:00'
+    }]
+  });
+
+  const page = await createHistoryPageRuntime(
+    [bookingRecord],
+    null,
+    { review: null },
+    {
+      matchmakingEnabled: true,
+      joinedMatches: [matchHistoryEntry('joined-1', '2026-12-12T10:00:00+07:00')],
+      ownedMatches: [matchHistoryEntry('owned-1', '2026-12-11T10:00:00+07:00')]
+    }
+  );
+
+  assert.deepEqual(
+    page.list.children.map((entry) => entry.dataset.historyEntry),
+    ['match', 'match', 'booking']
+  );
+  assert.equal(page.list.children[0].dataset.matchId, 'joined-1');
+  assert.equal(page.elements.get('count-all').textContent, '(3)');
+  assert.equal(page.elements.get('count-matches').textContent, '(2)');
+  assert.equal(page.elements.get('pagination-info').textContent, 'Trang 1 / 1 · 3 kết quả');
+});
+
+test('lần tải đầu gọi cả hai API trận ghép song song và giữ số đếm là -- khi đang tải', async () => {
+  const page = await createHistoryPageRuntime([], null, { review: null }, {
+    matchmakingConfigMissing: true,
+    matchDelayMs: 40,
+    joinedMatches: [matchHistoryEntry('joined-early', '2026-12-12T10:00:00+07:00')],
+    ownedMatches: [matchHistoryEntry('owned-early', '2026-12-11T10:00:00+07:00')]
+  });
+
+  assert.ok(page.apiCalls.includes('listBookings'));
+  assert.deepEqual(
+    page.matchApiCalls.map((call) => call.source).sort(),
+    ['joined', 'owned']
+  );
+  const startedAt = page.requestTimings.map((request) => request.startedAt);
+  assert.ok(Math.max(...startedAt) - Math.min(...startedAt) < 100);
+  assert.equal(page.elements.get('count-all').textContent, '(--)');
+  assert.equal(page.elements.get('count-matches').textContent, '(--)');
+
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  await page.flush();
+  await page.flush();
+
+  assert.ok(page.matchApiCalls.every((call) =>
+    Number.isFinite(call.durationMs) && call.durationMs >= 35 && call.durationMs < 1000
+  ));
+  assert.equal(page.elements.get('count-all').textContent, '(2)');
+  assert.equal(page.elements.get('count-matches').textContent, '(2)');
+});
+
+test('tab Tất cả không gửi page_size vượt giới hạn API và vẫn tải mọi trang đơn', async () => {
+  const records = Array.from({ length: 51 }, (_, index) => booking(
+    'COMPLETED',
+    'COMPLETED',
+    {
+      booking_id: String(100 + index),
+      booking_code: `BOOKING-${index}`,
+      created_at: `2026-12-${String(13 - Math.floor(index / 10)).padStart(2, '0')}T10:00:00+07:00`,
+      slots: [{
+        facility_id: '7',
+        service_date: '2026-12-10',
+        starts_at: '11:00:00',
+        ends_at: '12:00:00'
+      }]
+    }
+  ));
+  const page = await createHistoryPageRuntime(records, null, { review: null });
+
+  assert.equal(page.elements.get('history-error').hidden, true);
+  assert.equal(page.elements.get('count-all').textContent, '(51)');
+  assert.deepEqual(page.bookingListRequests.map((request) => request.pageSize), [50, 50]);
+  assert.equal(page.list.children.length, 10);
+});
+
+test('tab Trận ghép áp dụng tìm kiếm và bộ lọc môn cho thẻ, số đếm khớp thẻ', async () => {
+  const page = await createHistoryPageRuntime([], null, { review: null }, {
+    matchmakingEnabled: true,
+    search: '?q=Pickle&sport=PICKLEBALL',
+    joinedMatches: [
+      matchHistoryEntry('pickle', '2026-12-12T10:00:00+07:00', 'PICKLEBALL', 'Pickle Club'),
+      matchHistoryEntry('badminton', '2026-12-11T10:00:00+07:00', 'BADMINTON', 'Badminton Club')
+    ]
+  });
+
+  page.statusTabs.find((tab) => tab.dataset.filter === 'matches').listeners.click();
+  await page.flush();
+  await page.flush();
+
+  assert.deepEqual(page.list.children.map((entry) => entry.dataset.matchId), ['pickle']);
+  assert.equal(page.elements.get('count-matches').textContent, '(1)');
+  assert.equal(page.elements.get('pagination-info').textContent, 'Trang 1 / 1 · 1 kết quả');
+});
+
+test('lỗi tải trận ghép hiển thị riêng và không làm mất đơn đặt sân', async () => {
+  const bookingRecord = booking('COMPLETED', 'COMPLETED', {
+    booking_code: 'BOOKING-1',
+    created_at: '2026-12-10T10:00:00+07:00',
+    slots: [{ facility_id: '7', service_date: '2026-12-10', starts_at: '11:00:00', ends_at: '12:00:00' }]
+  });
+  const page = await createHistoryPageRuntime([bookingRecord], null, { review: null }, {
+    matchmakingEnabled: true,
+    failJoined: true
+  });
+
+  assert.equal(page.elements.get('history-match-error').hidden, false);
+  assert.match(page.elements.get('history-match-error-message').textContent, /Không tải được thông tin tìm đối/);
+  assert.deepEqual(page.list.children.map((entry) => entry.dataset.historyEntry), ['booking']);
+});
 
 test('thẻ lịch sử chỉ có một vị trí hiển thị tên cơ sở', () => {
   const template = /<template id="booking-card-template">([\s\S]*?)<\/template>/.exec(historyHtml)?.[1];
@@ -764,7 +1012,7 @@ test('thông tin thẻ và các nút theo sát cấu trúc hàng ngang của moc
     assert.ok(template.includes(selector), `Thiếu nút ${selector}`);
   }
   assert.match(template, /<span>Xem chi tiết<\/span>/);
-  assert.match(historyPage, /const label = booking\.display_status_code === 'COMPLETED' \? 'Đánh giá' : 'Đặt lại'/);
+  assert.match(historyPage, /const canReview = booking\.status === 'COMPLETED'\s*&& booking\.display_status_code === 'COMPLETED'/);
   assert.match(historyPage, /detailAction\.classList\.replace\('py-2', 'py-2\.5'\)/);
 });
 
@@ -774,6 +1022,7 @@ test('thẻ chỉ dùng class xuất hiện trong mockup', () => {
   const expected = classNames(historyMockup);
   const actual = classNames(template);
   expected.add('flex-wrap');
+  expected.add('review-action');
   for (const name of runtimeCardClassNames()) actual.add(name);
   actual.delete('data');
   actual.delete(legacyMaterialIconClass);
@@ -900,6 +1149,105 @@ test('trang 1 hiển thị 10 đơn và trang 6 hiển thị đủ 9 đơn từ 
   assert.equal(firstPageRuntime.list.children.length, 10);
   assert.equal(sixthPageRuntime.list.children.length, 9);
   assert.ok(sixthPageRuntime.list.children.every((card) => card.querySelector('[data-booking-code]')));
+});
+
+test('COMPLETED có vé hợp lệ và chưa đánh giá vẫn hiển thị cả Xem vé lẫn Đánh giá', async () => {
+  const runtime = await createHistoryPageRuntime(booking('COMPLETED', 'COMPLETED', {
+    payment_status: 'PAID',
+    ticket: { qr_code: 'QR-VALID' }
+  }));
+  const ticketAction = runtime.card.querySelector('[data-primary-action]');
+  const reviewAction = runtime.card.querySelector('[data-soon-action]');
+
+  assert.equal(ticketAction.hidden, false);
+  assert.equal(ticketAction.querySelector('[data-primary-action-label]').textContent, 'Xem vé');
+  assert.equal(reviewAction.hidden, false);
+  assert.equal(reviewAction.disabled, false);
+  assert.equal(reviewAction.textContent, 'Đánh giá');
+  assert.equal(reviewAction.dataset.bookingId, '42');
+  assert.equal(reviewAction.dataset.reviewAction, 'open');
+  assert.deepEqual(runtime.reviewCalls, ['42']);
+});
+
+test('COMPLETED đã đánh giá vẫn giữ Xem vé và hiện đúng trạng thái đánh giá', async () => {
+  const runtime = await createHistoryPageRuntime(
+    booking('COMPLETED', 'COMPLETED', {
+      payment_status: 'PAID',
+      ticket: { qr_code: 'QR-VALID' }
+    }),
+    null,
+    { review: { id: '90', status: 'VISIBLE', rating: 5, comment: 'Tốt' } }
+  );
+  const reviewAction = runtime.card.querySelector('[data-soon-action]');
+
+  assert.equal(runtime.card.querySelector('[data-primary-action]').hidden, false);
+  assert.equal(reviewAction.textContent, 'Chỉnh sửa đánh giá');
+  assert.equal(reviewAction.disabled, false);
+  assert.equal(reviewAction.dataset.reviewAction, 'open');
+});
+
+test('khi API trạng thái review lỗi, nút thử lại mở form sau khi xác minh thành công', async () => {
+  let attempts = 0;
+  const runtime = await createHistoryPageRuntime(
+    booking('COMPLETED', 'COMPLETED', {
+      payment_status: 'PAID',
+      ticket: { qr_code: 'QR-VALID' }
+    }),
+    null,
+    async () => {
+      attempts += 1;
+      if (attempts === 1) throw Object.assign(new Error('API unavailable'), { status: 503 });
+      return { review: null };
+    }
+  );
+  const reviewAction = runtime.card.querySelector('[data-soon-action]');
+  assert.equal(reviewAction.disabled, false);
+  assert.equal(reviewAction.attributes['aria-disabled'], 'false');
+  assert.equal(reviewAction.textContent, 'Thử lại đánh giá');
+  assert.equal(reviewAction.dataset.reviewAction, 'retry');
+
+  let prevented = false;
+  runtime.list.listeners.click({
+    target: reviewAction,
+    preventDefault() { prevented = true; }
+  });
+  await new Promise((resolve) => setImmediate(resolve));
+
+  assert.equal(prevented, true);
+  assert.deepEqual(runtime.reviewCalls, ['42', '42']);
+  assert.equal(reviewAction.dataset.reviewAction, 'open');
+  assert.equal(reviewAction.textContent, 'Đánh giá');
+  assert.equal(runtime.elements.get('review-modal').classNames.has('flex'), true);
+  assert.equal(runtime.elements.get('review-submit').disabled, false);
+});
+
+test('review đã bị ẩn không cho chỉnh sửa và booking không COMPLETED không có nút review', async () => {
+  const hiddenReviewRuntime = await createHistoryPageRuntime(
+    booking('COMPLETED', 'COMPLETED', {
+      payment_status: 'PAID',
+      ticket: { qr_code: 'QR-VALID' }
+    }),
+    null,
+    { review: { id: '91', status: 'HIDDEN', rating: 3, comment: null } }
+  );
+  const hiddenReviewAction = hiddenReviewRuntime.card.querySelector('[data-soon-action]');
+  assert.equal(hiddenReviewAction.hidden, false);
+  assert.equal(hiddenReviewAction.textContent, 'Đánh giá đã bị ẩn');
+  assert.equal(hiddenReviewAction.disabled, true);
+  assert.equal(hiddenReviewAction.dataset.reviewAction, undefined);
+
+  for (const [status, displayStatus] of [
+    ['CONFIRMED', 'UPCOMING'],
+    ['CONFIRMED', 'COMPLETED'],
+    ['CANCELLED', 'CANCELLED']
+  ]) {
+    const runtime = await createHistoryPageRuntime(booking(status, displayStatus, {
+      payment_status: 'PAID',
+      ticket: { qr_code: 'QR-VALID' }
+    }));
+    assert.equal(runtime.card.querySelector('[data-soon-action]').hidden, true);
+    assert.deepEqual(runtime.reviewCalls, []);
+  }
 });
 
 test('field null, vé thiếu QR và trạng thái hoàn tiền không làm hỏng thẻ', async () => {
