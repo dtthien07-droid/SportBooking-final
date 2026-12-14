@@ -10,6 +10,7 @@
   const content = document.getElementById('paymentContent');
   const countdownBanner = document.getElementById('countdownBanner');
   const countdown = document.getElementById('countdown-badge');
+  const countdownLabel = document.getElementById('holdCountdownLabel');
   const holdStatus = document.getElementById('holdStatus');
   const submitButton = document.getElementById('btn-submit-payment');
   const message = document.getElementById('paymentMessage');
@@ -17,13 +18,20 @@
   const options = [...document.querySelectorAll('input[name="payment_method"]')];
   const bankDetails = document.getElementById('bankTransferDetails');
   const qrContainer = document.getElementById('transferQr');
+  const expiryNotice = document.getElementById('expiredHoldNotice');
+  const expiryMessage = document.getElementById('expiredHoldMessage');
+  const returnHomeButton = document.getElementById('returnHomeNow');
   const stepperMount = document.querySelector('[data-booking-stepper]');
   const step1Back = document.getElementById('paymentStep1Back');
   const returnToBookingButton = document.getElementById('returnToBooking');
   let remaining = 0;
   let deadline = 0;
   let timer;
+  let expiryRedirectTimer;
+  let expiryRedirectRemaining = 5;
   let busy = false;
+  let statusCheckInProgress = false;
+  let expired = false;
   let step1Url = '';
 
   const fallbackImages = {
@@ -119,10 +127,10 @@
 
   function setBusy(value) {
     busy = value;
-    submitButton.disabled = busy || remaining <= 0;
-    options.forEach((option) => { option.disabled = busy || remaining <= 0; });
+    submitButton.disabled = busy || expired || remaining <= 0;
+    options.forEach((option) => { option.disabled = busy || expired || remaining <= 0; });
     demoFailureLink.hidden = !demoMode;
-    demoFailureLink.setAttribute('aria-disabled', String(busy || remaining <= 0));
+    demoFailureLink.setAttribute('aria-disabled', String(busy || expired || remaining <= 0));
   }
 
   function renderCountdown() {
@@ -130,9 +138,9 @@
     countdown.textContent = `${String(Math.floor(safeRemaining / 60)).padStart(2, '0')}:${String(safeRemaining % 60).padStart(2, '0')}`;
     if (safeRemaining === 0) {
       window.clearInterval(timer);
-      holdStatus.textContent = 'Thời gian giữ chỗ đã hết';
-      setBusy(false);
+      timer = null;
       renderStepper();
+      if (!expired && !statusCheckInProgress) void verifyHoldStatus();
     }
   }
 
@@ -172,6 +180,7 @@
   }
 
   function startCountdown(seconds) {
+    window.clearInterval(timer);
     remaining = Math.max(0, Number(seconds) || 0);
     deadline = Date.now() + remaining * 1000;
     renderCountdown();
@@ -183,9 +192,99 @@
     }
   }
 
+  function isPaid(booking) {
+    return booking?.status === 'CONFIRMED' || booking?.payment?.status === 'PAID';
+  }
+
+  function isUnpaid(booking) {
+    return booking?.payment?.status === 'PENDING' || booking?.payment?.status === 'FAILED';
+  }
+
+  function showExpiredHold(hidePaymentContent = false) {
+    expired = true;
+    remaining = 0;
+    window.clearInterval(timer);
+    window.clearInterval(expiryRedirectTimer);
+    loading.hidden = true;
+    errorPanel.hidden = true;
+    content.hidden = hidePaymentContent;
+    countdownBanner.hidden = false;
+    countdown.textContent = '00:00';
+    countdownLabel.textContent = 'Thời gian giữ chỗ đã hết';
+    holdStatus.textContent = 'Đã hết hạn giữ chỗ';
+    qrContainer.hidden = true;
+    expiryNotice.hidden = false;
+    expiryRedirectRemaining = 5;
+    expiryMessage.textContent = `Đã hết thời gian giữ chỗ. Bạn sẽ về trang chủ sau ${expiryRedirectRemaining} giây`;
+    setMessage('');
+    setBusy(false);
+    renderStepper();
+    if (returnToBookingButton) {
+      returnToBookingButton.disabled = true;
+      returnToBookingButton.setAttribute('aria-disabled', 'true');
+    }
+
+    expiryRedirectTimer = window.setInterval(() => {
+      expiryRedirectRemaining -= 1;
+      if (expiryRedirectRemaining <= 0) {
+        window.clearInterval(expiryRedirectTimer);
+        window.location.replace('/trangchu-user.html');
+        return;
+      }
+      expiryMessage.textContent = `Đã hết thời gian giữ chỗ. Bạn sẽ về trang chủ sau ${expiryRedirectRemaining} giây`;
+    }, 1000);
+  }
+
+  async function verifyHoldStatus() {
+    if (statusCheckInProgress || expired) return;
+    statusCheckInProgress = true;
+    setBusy(true);
+    setMessage('Đang kiểm tra trạng thái đơn…');
+    try {
+      const currentBooking = await window.SportBookingApi.getBooking(bookingId);
+      if (!currentBooking) {
+        showLoadError('Không thể xác minh trạng thái đơn. Vui lòng thử tải lại trang.');
+        return;
+      }
+      if (isPaid(currentBooking)) {
+        redirectToTicket();
+        return;
+      }
+      const serverRemaining = Number(currentBooking.remaining_seconds);
+      const hasServerRemaining = currentBooking.remaining_seconds !== null
+        && currentBooking.remaining_seconds !== undefined
+        && Number.isFinite(serverRemaining);
+      if (isUnpaid(currentBooking)
+          && (currentBooking.status === 'EXPIRED'
+            || (currentBooking.status === 'PENDING'
+              && hasServerRemaining
+              && serverRemaining <= 0))) {
+        showExpiredHold();
+        return;
+      }
+      if (currentBooking.status === 'PENDING'
+          && isUnpaid(currentBooking)
+          && hasServerRemaining
+          && serverRemaining > 0) {
+        startCountdown(serverRemaining);
+        setMessage('');
+        return;
+      }
+      showLoadError('Không thể xác minh đơn chưa thanh toán. Vui lòng tải lại trang.');
+    } catch (error) {
+      if (error.status === 401) return;
+      showLoadError(error.message || 'Không thể xác minh trạng thái đơn. Vui lòng tải lại trang.');
+    } finally {
+      statusCheckInProgress = false;
+      if (!expired) setBusy(false);
+    }
+  }
+
   function showLoadError(text) {
     loading.hidden = true;
     content.hidden = true;
+    countdownBanner.hidden = true;
+    expiryNotice.hidden = true;
     errorPanel.hidden = false;
     errorText.textContent = text;
   }
@@ -217,8 +316,7 @@
       if (error.status === 409) {
         try {
           const currentBooking = await window.SportBookingApi.getBooking(bookingId);
-          if (currentBooking?.status === 'CONFIRMED'
-              || currentBooking?.payment?.status === 'PAID') {
+          if (isPaid(currentBooking)) {
             redirectToTicket();
             return;
           }
@@ -228,7 +326,6 @@
           if (refreshError.status === 410) {
             remaining = 0;
             renderCountdown();
-            setMessage('Thời gian giữ chỗ đã hết. Vui lòng tạo đơn mới.', 'error');
             return;
           }
           setMessage(refreshError.message || 'Không thể xác minh trạng thái thanh toán.', 'error');
@@ -238,7 +335,6 @@
       if (error.status === 410) {
         remaining = 0;
         renderCountdown();
-        setMessage('Thời gian giữ chỗ đã hết. Vui lòng tạo đơn mới.', 'error');
         return;
       }
       setMessage(error.message || 'Không thể xử lý thanh toán. Vui lòng thử lại.', 'error');
@@ -255,13 +351,17 @@
     try {
       const loadedBooking = await window.SportBookingApi.getBooking(bookingId);
       if (!loadedBooking) return;
-      if (loadedBooking.status === 'CONFIRMED') {
+      if (isPaid(loadedBooking)) {
         redirectToTicket();
+        return;
+      }
+      if (loadedBooking.status === 'EXPIRED' && isUnpaid(loadedBooking)) {
+        showExpiredHold(true);
         return;
       }
       if (loadedBooking.status !== 'PENDING') {
         showLoadError(loadedBooking.status === 'EXPIRED'
-          ? 'Thời gian giữ chỗ đã hết. Vui lòng tạo đơn mới.'
+          ? 'Không thể xác minh trạng thái thanh toán của đơn đã hết hạn.'
           : `Đơn đặt sân không còn ở trạng thái chờ thanh toán (${loadedBooking.status}).`);
         return;
       }
@@ -331,6 +431,7 @@
       renderStepper();
       holdStatus.textContent = 'Hệ thống đang tạm khóa slot';
       countdownBanner.hidden = false;
+      expiryNotice.hidden = true;
       content.hidden = false;
       loading.hidden = true;
       setMethodView();
@@ -349,6 +450,10 @@
   });
   returnToBookingButton.addEventListener('click', () => {
     if (remaining > 0 && step1Url) window.location.assign(step1Url);
+  });
+  returnHomeButton.addEventListener('click', () => {
+    window.clearInterval(expiryRedirectTimer);
+    window.location.replace('/trangchu-user.html');
   });
   document.getElementById('retryPaymentLoad').addEventListener('click', () => {
     errorPanel.hidden = true;

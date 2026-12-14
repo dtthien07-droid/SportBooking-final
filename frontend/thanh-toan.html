@@ -85,6 +85,32 @@
                     <button id="retryPaymentLoad" type="button" class="mt-3 px-4 py-2 rounded-xl bg-surface-container-high text-on-surface font-bold">Thử lại</button>
                 </div>
 
+                <div id="countdownBanner" class="mb-space-lg p-space-md rounded-2xl bg-secondary-fixed/40 text-on-secondary-fixed flex flex-col sm:flex-row items-start sm:items-center justify-between gap-space-md shadow-sm border border-secondary-fixed" hidden>
+                    <div class="flex items-center gap-space-md">
+                        <div class="w-10 h-10 rounded-xl bg-secondary-container text-white flex items-center justify-center shrink-0 shadow-sm animate-pulse">
+                            <svg class="text-[22px]" style="font-variation-settings: 'FILL' 1;" data-sb-icon="hourglass_top"></svg>
+                        </div>
+                        <div>
+                            <div class="flex items-center gap-1.5 flex-wrap">
+                                <span class="text-sm font-bold text-on-secondary-fixed">Lưu ý giữ chỗ:</span>
+                                <span id="holdCountdownLabel" class="text-sm text-on-secondary-fixed">Khung giờ đã chọn đang được tạm giữ trong</span>
+                                <span class="px-2 py-0.5 rounded-lg bg-secondary-container text-white text-sm font-mono font-bold" id="countdown-badge">--:--</span>
+                            </div>
+                            <p class="text-xs text-on-secondary-fixed-variant mt-0.5">Vui lòng hoàn tất xác nhận &amp; thanh toán để đảm bảo slot không bị hủy nhường cho người chơi khác.</p>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white text-secondary text-xs font-bold shrink-0 self-end sm:self-center shadow-sm">
+                        <span class="w-2 h-2 rounded-full bg-secondary animate-ping"></span>
+                        <span id="holdStatus">Hệ thống đang tạm khóa slot</span>
+                    </div>
+                </div>
+                <div id="expiredHoldNotice" class="mb-space-lg p-space-md rounded-2xl border border-red-200 bg-red-50 text-error flex flex-col sm:flex-row items-start sm:items-center justify-between gap-space-md" role="alert" hidden>
+                    <p id="expiredHoldMessage" class="font-semibold"></p>
+                    <button id="returnHomeNow" type="button" class="shrink-0 rounded-xl bg-primary px-4 py-2 font-bold text-white hover:bg-primary-container">
+                        Về trang chủ ngay
+                    </button>
+                </div>
+
                 <div id="paymentContent" hidden>
                     <div class="flex items-center justify-between mb-space-md">
                         <a id="paymentStep1Back" class="inline-flex items-center gap-2 px-4 py-2 rounded-2xl bg-surface-container-lowest text-on-surface text-sm font-bold border border-gray-200 shadow-xs transition-all" href="/dat-san.html" aria-disabled="true">
@@ -93,25 +119,6 @@
                         </a>
                     </div>
                     <div data-booking-stepper></div>
-                    <div id="countdownBanner" class="mb-space-lg p-space-md rounded-2xl bg-secondary-fixed/40 text-on-secondary-fixed flex flex-col sm:flex-row items-start sm:items-center justify-between gap-space-md shadow-sm border border-secondary-fixed" hidden>
-                        <div class="flex items-center gap-space-md">
-                            <div class="w-10 h-10 rounded-xl bg-secondary-container text-white flex items-center justify-center shrink-0 shadow-sm animate-pulse">
-                                <svg class="text-[22px]" style="font-variation-settings: 'FILL' 1;" data-sb-icon="hourglass_top"></svg>
-                            </div>
-                            <div>
-                                <div class="flex items-center gap-1.5 flex-wrap">
-                                    <span class="text-sm font-bold text-on-secondary-fixed">Lưu ý giữ chỗ:</span>
-                                    <span class="text-sm text-on-secondary-fixed">Khung giờ đã chọn đang được tạm giữ trong</span>
-                                    <span class="px-2 py-0.5 rounded-lg bg-secondary-container text-white text-sm font-mono font-bold" id="countdown-badge">--:--</span>
-                                </div>
-                                <p class="text-xs text-on-secondary-fixed-variant mt-0.5">Vui lòng hoàn tất xác nhận &amp; thanh toán để đảm bảo slot không bị hủy nhường cho người chơi khác.</p>
-                            </div>
-                        </div>
-                        <div class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white text-secondary text-xs font-bold shrink-0 self-end sm:self-center shadow-sm">
-                            <span class="w-2 h-2 rounded-full bg-secondary animate-ping"></span>
-                            <span id="holdStatus">Hệ thống đang tạm khóa slot</span>
-                        </div>
-                    </div>
 
                     <div id="step-panel-2" class="step-panel">
                         <div class="grid grid-cols-1 lg:grid-cols-12 gap-space-xl items-start">

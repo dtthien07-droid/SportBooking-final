@@ -1,3 +1,20 @@
+# 2026-12-14 — Xác nhận local các tiêu chí Module 4 còn lại
+- Người dùng xác nhận kiểm tra trên local các tiêu chí 4.1 (chọn khung liền kề), 4.2 (khóa giờ đã qua/gần giờ bắt đầu), 4.3 (màn hình xác nhận), 4.7 (gồm tài khoản khác thấy khung giờ đang giữ) và 4.8 đều đạt.
+- Roadmap cập nhật các mục 4.1, 4.2, 4.3 và 4.7 sang **Hoàn thành (local)**; Module 4 và mục 4.8 giữ trạng thái **Hoàn thành (local)**.
+- Không sửa code; không chạy test theo yêu cầu chỉ cập nhật tài liệu.
+
+# 2026-12-14 — Trang thanh toán xử lý hết hạn giữ chỗ (Module 4)
+- Khi countdown về `00:00`, frontend đọc lại trạng thái booking từ server; đơn `CONFIRMED`/payment `PAID` tiếp tục tới vé, chỉ đơn chưa thanh toán và đã hết hạn mới hiện trạng thái hết hạn.
+- Trạng thái hết hạn khóa nút xác nhận và phương thức thanh toán, ẩn QR, đổi nhãn thành “Đã hết hạn giữ chỗ”; thông báo trong trang đếm ngược 5 giây, có nút về trang chủ ngay, và tự chuyển bằng `location.replace('/trangchu-user.html')`.
+- Mở lại đơn `EXPIRED` chưa thanh toán cũng hiện cùng trạng thái; nếu không xác minh được server thì không giả định hết hạn.
+- Frontend tests: `npm test -- --frontend` đạt 352/352.
+- Theo xác nhận của người dùng, roadmap đánh dấu Module 4 **Hoàn thành (local)** và tiêu chí 4.8 hoàn tất local.
+
+# 2026-12-14 — Xác nhận local Module 4–6
+- Người dùng xác nhận kiểm tra trình duyệt local: đặt sân, thanh toán, vé QR, chặn đặt trùng, hết hạn giữ chỗ và hủy đơn đều đạt.
+- Roadmap đánh dấu Module 5 **Hoàn thành (local)** và ghi nhận xác nhận local cho luồng đặt sân/chống trùng/hết hạn ở Module 4, cùng thao tác hủy ở Module 6.
+- Quy tắc hoàn tiền/preview của Module 6 chưa được nêu là đã kiểm.
+
 # 2026-12-14 — Nghiệm thu local Module 9 và Module 11
 - Roadmap chuyển Module 9 và Module 11 sang trạng thái **Hoàn thành (local)**.
 - Người dùng xác nhận đã kiểm tra thủ công giao diện hai module trên local và đạt; người dùng cũng xác nhận lịch ngày 27/12 đã có khung giờ.

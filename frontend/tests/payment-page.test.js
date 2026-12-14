@@ -14,6 +14,7 @@ const pageSource = fs.readFileSync(
   'utf8'
 );
 const pageHtml = fs.readFileSync(path.join(frontendRoot, 'thanh-toan.html'), 'utf8');
+const paymentCss = fs.readFileSync(path.join(frontendRoot, 'booking', 'payment.css'), 'utf8');
 
 class FakeElement {
   constructor(id = '') {
@@ -109,6 +110,8 @@ function createHarness({
   attemptError = null,
   attemptResult = {},
   initialBooking = pendingBooking,
+  statusBooking = null,
+  statusError = null,
   cachedFacilityData = null
 } = {}) {
   const elements = new Map();
@@ -133,11 +136,24 @@ function createHarness({
   let currentUserReads = 0;
   let facilityReads = 0;
   let bookingReads = 0;
+  let fakeNow = Date.now();
+  const initialFakeNow = fakeNow;
+  let nextTimerId = 0;
+  const intervals = new Map();
   const api = {
     async getBooking() {
       bookingReads += 1;
       if (bookingReads > 1 && attemptError?.status === 409) {
         return { ...pendingBooking, status: 'CONFIRMED', payment: { ...pendingBooking.payment, status: 'PAID' } };
+      }
+      if (bookingReads > 1 && attemptError?.status === 410) {
+        return { ...pendingBooking, status: 'EXPIRED', remaining_seconds: 0 };
+      }
+      if (bookingReads > 1 && statusError) throw statusError;
+      if (bookingReads > 1 && statusBooking) return statusBooking;
+      if (bookingReads > 1
+          && fakeNow >= initialFakeNow + Number(initialBooking.remaining_seconds || 0) * 1000) {
+        return { ...initialBooking, status: 'EXPIRED', remaining_seconds: 0 };
       }
       return initialBooking;
     },
@@ -190,8 +206,12 @@ function createHarness({
       toSvg: (payload) => `<svg>${payload}</svg>`
     },
     SportBookingStepper: stepper,
-    setInterval() { return 1; },
-    clearInterval() {},
+    setInterval(callback, delay) {
+      const id = ++nextTimerId;
+      intervals.set(id, { callback, delay });
+      return id;
+    },
+    clearInterval(id) { intervals.delete(id); },
     setTimeout,
     clearTimeout
   };
@@ -212,7 +232,9 @@ function createHarness({
     URLSearchParams,
     Intl,
     BigInt,
-    Date,
+    Date: class FakeDate extends Date {
+      static now() { return fakeNow; }
+    },
     console
   });
   vm.runInContext(pageSource, context, { filename: 'payment-page.js' });
@@ -236,8 +258,26 @@ function createHarness({
     assignments,
     get currentUserReads() { return currentUserReads; },
     get facilityReads() { return facilityReads; },
+    get bookingReads() { return bookingReads; },
     waitForLoad,
-    stepperMount
+    stepperMount,
+    async expireHold() {
+      fakeNow += Number(initialBooking.remaining_seconds || 0) * 1000;
+      for (const { callback, delay } of [...intervals.values()]) {
+        if (delay === 250) callback();
+      }
+      for (let attempt = 0; attempt < 5; attempt += 1) {
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+    },
+    async tickExpiryRedirect(seconds) {
+      for (let second = 0; second < seconds; second += 1) {
+        for (const { callback, delay } of [...intervals.values()]) {
+          if (delay === 1000) callback();
+        }
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+    }
   };
 }
 
@@ -302,14 +342,159 @@ test('replaces payment history with the ticket when the booking is already confi
   await page.waitForLoad();
   assert.deepEqual(page.redirects, ['/dat-san-thanh-cong.html?booking_id=42']);
   assert.deepEqual(page.replacements, ['/dat-san-thanh-cong.html?booking_id=42']);
+  assert.equal(page.elements.get('expiredHoldNotice').hidden, true);
+});
+
+test('paid booking keeps the expiry notice hidden', async () => {
+  const page = createHarness({
+    initialBooking: {
+      ...pendingBooking,
+      payment: { ...pendingBooking.payment, status: 'PAID' }
+    }
+  });
+  await page.waitForLoad();
+
+  assert.deepEqual(page.redirects, ['/dat-san-thanh-cong.html?booking_id=42']);
+  assert.equal(page.elements.get('expiredHoldNotice').hidden, true);
+});
+
+test('active hold keeps the expiry notice and its home button hidden with time remaining', async () => {
+  const page = createHarness({
+    initialBooking: { ...pendingBooking, remaining_seconds: 583 }
+  });
+  await page.waitForLoad();
+
+  assert.equal(page.elements.get('countdown-badge').textContent, '09:43');
+  assert.equal(page.elements.get('expiredHoldNotice').hidden, true);
+  assert.deepEqual(page.redirects, []);
+});
+
+test('hidden expiry notice stays display:none despite its flex utility class', () => {
+  assert.match(pageHtml, /<div id="expiredHoldNotice"[^>]*class="[^"]*\bflex\b[^"]*"[^>]*\shidden(?:\s|>)/);
+  const noticeMarkup = pageHtml.match(/<div id="expiredHoldNotice"[\s\S]*?<\/div>/)?.[0];
+  assert.ok(noticeMarkup);
+  assert.match(noticeMarkup, /id="returnHomeNow"/);
+  assert.match(paymentCss, /#expiredHoldNotice\[hidden\]\s*\{\s*display:\s*none\s*;?\s*\}/);
 });
 
 test('410 marks the hold expired and disables another payment attempt', async () => {
   const page = createHarness({ attemptError: { status: 410 } });
   await page.waitForLoad();
   await page.elements.get('btn-submit-payment').dispatch('click');
-  assert.match(page.elements.get('paymentMessage').textContent, /hết/i);
+  assert.equal(page.elements.get('expiredHoldNotice').hidden, false);
+  assert.match(page.elements.get('expiredHoldMessage').textContent, /Đã hết thời gian giữ chỗ/);
   assert.equal(page.elements.get('btn-submit-payment').disabled, true);
+  assert.equal(page.methods.every((method) => method.disabled), true);
+  assert.equal(page.elements.get('transferQr').hidden, true);
+  assert.deepEqual(page.redirects, []);
+});
+
+test('deadline checks the server and expires an unpaid booking with a five-second home redirect', async () => {
+  const page = createHarness();
+  await page.waitForLoad();
+
+  await page.expireHold();
+
+  assert.equal(page.bookingReads, 2);
+  assert.equal(page.elements.get('expiredHoldNotice').hidden, false);
+  assert.equal(page.elements.get('holdStatus').textContent, 'Đã hết hạn giữ chỗ');
+  assert.equal(page.elements.get('expiredHoldMessage').textContent,
+    'Đã hết thời gian giữ chỗ. Bạn sẽ về trang chủ sau 5 giây');
+  assert.equal(page.elements.get('btn-submit-payment').disabled, true);
+  assert.equal(page.methods.every((method) => method.disabled), true);
+  assert.equal(page.elements.get('transferQr').hidden, true);
+  assert.deepEqual(page.redirects, []);
+
+  await page.tickExpiryRedirect(4);
+  assert.equal(page.elements.get('expiredHoldMessage').textContent,
+    'Đã hết thời gian giữ chỗ. Bạn sẽ về trang chủ sau 1 giây');
+  await page.tickExpiryRedirect(1);
+  assert.deepEqual(page.replacements, ['/trangchu-user.html']);
+});
+
+test('deadline preserves the success flow when server confirms payment', async () => {
+  const page = createHarness({
+    statusBooking: {
+      ...pendingBooking,
+      status: 'CONFIRMED',
+      payment: { ...pendingBooking.payment, status: 'PAID' }
+    }
+  });
+  await page.waitForLoad();
+
+  await page.expireHold();
+
+  assert.deepEqual(page.replacements, ['/dat-san-thanh-cong.html?booking_id=42']);
+  assert.equal(page.elements.get('expiredHoldNotice').hidden, true);
+});
+
+test('reopening an unpaid expired booking shows the expiry notice and countdown', async () => {
+  const page = createHarness({
+    initialBooking: {
+      ...pendingBooking,
+      status: 'EXPIRED',
+      remaining_seconds: 0
+    }
+  });
+  await page.waitForLoad();
+
+  assert.equal(page.bookingReads, 1);
+  assert.equal(page.elements.get('countdownBanner').hidden, false);
+  assert.equal(page.elements.get('expiredHoldNotice').hidden, false);
+  assert.equal(page.elements.get('holdStatus').textContent, 'Đã hết hạn giữ chỗ');
+  assert.equal(page.elements.get('btn-submit-payment').disabled, true);
+  assert.equal(page.elements.get('transferQr').hidden, true);
+});
+
+test('expired booking can immediately return home with replace navigation', async () => {
+  const page = createHarness({
+    initialBooking: {
+      ...pendingBooking,
+      status: 'EXPIRED',
+      remaining_seconds: 0
+    }
+  });
+  await page.waitForLoad();
+
+  await page.elements.get('returnHomeNow').dispatch('click');
+
+  assert.deepEqual(page.replacements, ['/trangchu-user.html']);
+});
+
+test('deadline refresh extends the countdown when server still reports an unpaid active hold', async () => {
+  const page = createHarness({
+    statusBooking: { ...pendingBooking, remaining_seconds: 60 }
+  });
+  await page.waitForLoad();
+
+  await page.expireHold();
+
+  assert.equal(page.elements.get('countdown-badge').textContent, '01:00');
+  assert.equal(page.elements.get('expiredHoldNotice').hidden, true);
+  assert.equal(page.methods.every((method) => method.disabled), false);
+});
+
+test('does not present an expiry when server status cannot be verified', async () => {
+  const page = createHarness({ statusError: new Error('network unavailable') });
+  await page.waitForLoad();
+
+  await page.expireHold();
+
+  assert.equal(page.elements.get('paymentError').hidden, false);
+  assert.equal(page.elements.get('expiredHoldNotice').hidden, true);
+  assert.deepEqual(page.redirects, []);
+});
+
+test('does not treat a missing server deadline as proof of expiry', async () => {
+  const page = createHarness({
+    statusBooking: { ...pendingBooking, remaining_seconds: undefined }
+  });
+  await page.waitForLoad();
+
+  await page.expireHold();
+
+  assert.equal(page.elements.get('paymentError').hidden, false);
+  assert.equal(page.elements.get('expiredHoldNotice').hidden, true);
   assert.deepEqual(page.redirects, []);
 });
 
