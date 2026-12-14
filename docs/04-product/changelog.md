@@ -1,3 +1,22 @@
+# 2026-12-14 — Đồng bộ số đếm các tab lịch sử
+- Tab `Tất cả` đếm đơn đặt sân cộng các trận ghép không thuộc đơn của người xem; tab `Trận ghép` vẫn đếm mọi trận ghép.
+- Dùng chung phép tính badge giữa các tab, kể cả tải trang, tự làm mới và trạng thái đang lọc/tìm kiếm; bộ lọc và nội dung danh sách giữ nguyên.
+- Test hồi quy chuyển qua lại giữa tab đã FAIL trước sửa, PASS sau sửa. `npm test -- --frontend`: 381/381.
+- Không đổi backend/schema, không commit/push.
+
+# 2026-12-14 — Liên kết Live Radar và tên địa điểm kết quả ghép
+- Live Radar trên chi tiết đơn hiện nút “Xem thông tin đối thủ” chỉ khi trận `MATCHED`, dẫn tới trang kết quả bằng request ID; trạng thái khác ẩn và xóa URL cũ.
+- Trang kết quả ghép chỉ hiện tên địa điểm một lần khi tên sân trùng tên cơ sở.
+- Thêm frontend tests; `npm test -- --frontend`: 381/381 đạt. Giao diện: **CHƯA XEM**.
+- Không sửa backend/schema, không commit/push.
+
+# 2026-12-14 — Điều hướng thẻ trận ghép trong lịch sử đặt sân
+- Thẻ trận ghép điều hướng chủ đơn tới chi tiết booking và người xin ghép tới trang kết quả; không cấp liên kết booking cho người xin ghép.
+- Tab `Tất cả` gộp trận của chủ đơn vào booking, có link `Xem trận ghép`; số đếm theo số thẻ hiển thị. Tab `Trận ghép` giữ nguyên.
+- Ngày trận hiển thị `dd/mm/yyyy`; tên cơ sở/sân trùng nhau chỉ hiển thị một lần.
+- Frontend tests: 379/379; backend `npm test`: 205/205. Giao diện: **CHƯA XEM** (local chuyển hướng đăng nhập; cổng 4173 không kết nối được).
+- Không đổi schema, không commit/push.
+
 # 2026-12-14 — Xác nhận hoàn thành Module 3 và vai trò ghép đối trên local
 - Người dùng xác nhận kiểm thử thủ công Module 3 và thay đổi vai trò xin ghép theo thể thức trên local đều đạt.
 - Roadmap đánh dấu Module 3, các mục 3.2 và 3.4 là **Hoàn thành (local)**; 3.1 và 3.3 đã hoàn tất trước đó.

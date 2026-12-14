@@ -404,6 +404,11 @@ test('booking detail displays matched code and exposes relaxation only while wai
   assert.equal(matchedPage.elements.get('matchSoon').textContent, 'Đã có đối');
   assert.equal(matchedPage.elements.get('matchCode').textContent, 'SPB-MATCH-AB12');
   assert.equal(matchedPage.elements.get('matchOpponent').textContent, 'B N.');
+  assert.equal(matchedPage.elements.get('radarOpponentLink').hidden, false);
+  assert.equal(
+    matchedPage.elements.get('radarOpponentLink').href,
+    '/ghep-doi-thanh-cong.html?request_id=8'
+  );
 
   const footballMatchedPage = await createDetailHarness({
     booking: {
@@ -433,6 +438,19 @@ test('booking detail displays matched code and exposes relaxation only while wai
   assert.equal(waitingPage.elements.get('matchSoon').textContent, 'Cần quyết định nới lỏng');
   assert.equal(waitingPage.elements.get('btnMatchRelax').hidden, false);
   assert.equal(waitingPage.elements.get('btnMatchCancel').hidden, false);
+  assert.equal(waitingPage.elements.get('radarOpponentLink').hidden, true);
+});
+
+test('opponent result link only appears for a matched request and clears on other states', async () => {
+  for (const status of ['SEARCHING', 'WAITING_RELAX', 'CANCELLED', 'EXPIRED']) {
+    const page = await createDetailHarness({
+      booking: {
+        ...baseBooking,
+        match_request: { id: '18', status }
+      }
+    });
+    assert.equal(page.elements.get('radarOpponentLink').hidden, true, status);
+  }
 });
 
 test('opening matchmaking updates the shared radar and detail view without reloading booking', async () => {

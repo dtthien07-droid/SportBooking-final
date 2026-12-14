@@ -117,8 +117,12 @@
         emailLink.href = `mailto:${encodeURIComponent(email)}`;
       }
       contact.hidden = !phone && !email;
-      document.getElementById('matchVenue').textContent =
-        `${first.facility_name || 'Cơ sở'} · ${first.court_name || 'Sân'}`;
+      const facilityName = String(first.facility_name || 'Cơ sở').trim();
+      const courtName = String(first.court_name || 'Sân').trim();
+      const venue = facilityName.toLocaleLowerCase('vi') === courtName.toLocaleLowerCase('vi')
+        ? facilityName
+        : `${facilityName} · ${courtName}`;
+      document.getElementById('matchVenue').textContent = venue;
       document.getElementById('matchSchedule').textContent = (request.slots || []).map((slot) =>
         `${window.SportBookingMatchmakingFormat.formatDateVi(slot.service_date)} · ${
           window.SportBookingMatchmakingFormat.formatTimeRange(slot.starts_at, slot.ends_at)

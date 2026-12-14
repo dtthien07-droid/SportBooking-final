@@ -254,6 +254,10 @@ function createHistoryPageRuntime(
       this.children.push(...children);
     }
 
+    prepend(...children) {
+      this.children.unshift(...children);
+    }
+
     addEventListener(name, callback) {
       this.listeners[name] = callback;
     }
@@ -301,6 +305,7 @@ function createHistoryPageRuntime(
   const matchApiCalls = [];
   const requestTimings = [];
   const reviewCalls = [];
+  const intervals = [];
   let summaryCalls = 0;
   let onCancelled;
   let card;
@@ -350,7 +355,13 @@ function createHistoryPageRuntime(
       assign(url) { assignedUrls.push(url); }
     },
     history: { replaceState() {} },
-    setInterval() {},
+    setInterval(callback, delay) {
+      intervals.push({ callback, delay, cleared: false });
+      return intervals.length;
+    },
+    clearInterval(id) {
+      if (intervals[id - 1]) intervals[id - 1].cleared = true;
+    },
     setTimeout() { return 1; },
     clearTimeout() {},
     addEventListener() {},
@@ -389,7 +400,7 @@ function createHistoryPageRuntime(
           upcoming_count: 1,
           completed_count: 0,
           total_spent: '120000',
-          counts_by_status: {
+          counts_by_status: historyOptions.summaryCounts || {
             'Chờ thanh toán': 1,
             'Sắp tới/Đang trong trận': 1,
             'Hoàn thành': 0,
@@ -511,6 +522,10 @@ function createHistoryPageRuntime(
       matchApiCalls,
       requestTimings,
       statusTabs,
+      poll: async () => {
+        const timer = intervals.find((interval) => interval.delay === 5000 && !interval.cleared);
+        if (timer) await timer.callback();
+      },
       flush: () => new Promise((resolve) => setImmediate(resolve)),
       reviewCalls,
       onCancelled
@@ -519,9 +534,16 @@ function createHistoryPageRuntime(
 
 }
 
-function matchHistoryEntry(id, matchedAt, sportType = 'BADMINTON', facilityName = 'Sân mẫu') {
+function matchHistoryEntry(
+  id,
+  matchedAt,
+  sportType = 'BADMINTON',
+  facilityName = 'Sân mẫu',
+  overrides = {}
+) {
   return {
     id,
+    booking_id: String(id),
     matched_at: matchedAt,
     match_code: `MATCH-${id}`,
     booking_code: `BOOK-${id}`,
@@ -531,8 +553,19 @@ function matchHistoryEntry(id, matchedAt, sportType = 'BADMINTON', facilityName 
     service_date: matchedAt.slice(0, 10),
     starts_at: '10:00:00',
     ends_at: '11:00:00',
-    contribution_amount: '50000'
+    contribution_amount: '50000',
+    ...overrides
   };
+}
+
+function findRuntimeNode(node, predicate) {
+  if (!node) return null;
+  if (predicate(node)) return node;
+  for (const child of node.children || []) {
+    const found = findRuntimeNode(child, predicate);
+    if (found) return found;
+  }
+  return null;
 }
 
 test('tab Tất cả gộp đơn và trận ghép theo thời gian mới nhất, đồng bộ số đếm', async () => {
@@ -567,6 +600,134 @@ test('tab Tất cả gộp đơn và trận ghép theo thời gian mới nhất,
   assert.equal(page.elements.get('count-all').textContent, '(3)');
   assert.equal(page.elements.get('count-matches').textContent, '(2)');
   assert.equal(page.elements.get('pagination-info').textContent, 'Trang 1 / 1 · 3 kết quả');
+});
+
+test('thẻ trận ghép mở đúng trang theo vai trò chủ đơn và người xin ghép', async () => {
+  const page = await createHistoryPageRuntime([], null, { review: null }, {
+    matchmakingEnabled: true,
+    joinedMatches: [
+      matchHistoryEntry('joined-1', '2026-12-12T10:00:00+07:00', 'BADMINTON', 'Cơ sở B')
+    ],
+    ownedMatches: [
+      matchHistoryEntry('owned-1', '2026-12-11T10:00:00+07:00', 'BADMINTON', 'Cơ sở A', {
+        booking_id: '42'
+      })
+    ]
+  });
+  page.statusTabs.find((tab) => tab.dataset.filter === 'matches').listeners.click();
+  await page.flush();
+  await page.flush();
+
+  const cardsById = new Map(page.list.children.map((card) => [card.dataset.matchId, card]));
+  const ownerLink = findRuntimeNode(cardsById.get('owned-1'), (node) =>
+    node.tagName === 'a' && node.textContent === 'Xem chi tiết'
+  );
+  const joinerLink = findRuntimeNode(cardsById.get('joined-1'), (node) =>
+    node.tagName === 'a' && node.textContent === 'Xem chi tiết'
+  );
+
+  assert.equal(ownerLink.href, '/chi-tiet-don-dat-san.html?booking_id=42');
+  assert.equal(joinerLink.href, '/ghep-doi-thanh-cong.html?request_id=joined-1');
+  assert.doesNotMatch(joinerLink.href, /chi-tiet-don-dat-san/);
+});
+
+test('thẻ trận ghép định dạng ngày và không lặp tên cơ sở trùng tên sân', async () => {
+  const page = await createHistoryPageRuntime([], null, { review: null }, {
+    matchmakingEnabled: true,
+    joinedMatches: [
+      matchHistoryEntry('same-name', '2026-12-19T10:00:00+07:00', 'PICKLEBALL', 'Sân Trùng', {
+        court_name: 'Sân Trùng',
+        service_date: '2026-12-19'
+      })
+    ]
+  });
+  page.statusTabs.find((tab) => tab.dataset.filter === 'matches').listeners.click();
+  await page.flush();
+  await page.flush();
+
+  const card = page.list.children[0];
+  assert.equal(card.children[0].textContent, 'Trận ghép · Sân Trùng');
+  assert.match(card.children[1].textContent, /19\/12\/2026/);
+});
+
+test('tab Tất cả gộp trận chủ đơn vào booking, giữ link trận và đếm đúng thẻ', async () => {
+  const ownBooking = booking('COMPLETED', 'COMPLETED', {
+    booking_id: '42',
+    booking_code: 'SPB-BOOK-42',
+    created_at: '2026-12-10T10:00:00+07:00',
+    match_request: {
+      id: 'owned-1',
+      status: 'MATCHED',
+      match_code: 'MATCH-owned-1'
+    },
+    slots: [{
+      facility_id: '7',
+      sport_type: 'BADMINTON',
+      service_date: '2026-12-10',
+      starts_at: '11:00:00',
+      ends_at: '12:00:00'
+    }]
+  });
+  const page = await createHistoryPageRuntime([ownBooking], null, { review: null }, {
+    matchmakingEnabled: true,
+    summaryCounts: {
+      'Chờ thanh toán': 0,
+      'Sắp tới/Đang trong trận': 0,
+      'Hoàn thành': 1,
+      'Đã hủy': 0,
+      'Hết hạn': 0
+    },
+    joinedMatches: [
+      matchHistoryEntry('joined-1', '2026-12-13T10:00:00+07:00', 'PICKLEBALL', 'Cơ sở B'),
+      matchHistoryEntry('joined-2', '2026-12-14T10:00:00+07:00', 'PICKLEBALL', 'Cơ sở C')
+    ],
+    ownedMatches: [
+      matchHistoryEntry('owned-1', '2026-12-12T10:00:00+07:00', 'BADMINTON', 'Sân mẫu', {
+        booking_id: '42'
+      })
+    ]
+  });
+
+  assert.deepEqual(
+    page.list.children.map((entry) => entry.dataset.historyEntry),
+    ['match', 'match', 'booking']
+  );
+  assert.equal(page.elements.get('count-all').textContent, '(3)');
+  assert.equal(page.elements.get('count-matches').textContent, '(3)');
+  const bookingCard = page.list.children.find((entry) => entry.dataset.historyEntry === 'booking');
+  const matchLink = bookingCard.querySelector('[data-booking-actions]').children.find((node) =>
+    node.tagName === 'a' && node.textContent === 'Xem trận ghép'
+  );
+  assert.equal(matchLink.href, '/ghep-doi-thanh-cong.html?request_id=owned-1');
+
+  page.statusTabs.find((tab) => tab.dataset.filter === 'matches').listeners.click();
+  await page.flush();
+  await page.flush();
+  assert.deepEqual(
+    page.list.children.map((entry) => entry.dataset.matchId).sort(),
+    ['joined-1', 'joined-2', 'owned-1']
+  );
+  assert.equal(page.elements.get('count-matches').textContent, '(3)');
+  assert.equal(page.elements.get('count-all').textContent, '(3)');
+
+  page.statusTabs.find((tab) => tab.dataset.filter === 'completed').listeners.click();
+  await page.flush();
+  await page.flush();
+  assert.equal(page.elements.get('count-all').textContent, '(3)');
+  assert.equal(page.elements.get('count-matches').textContent, '(3)');
+
+  page.statusTabs.find((tab) => tab.dataset.filter === 'all').listeners.click();
+  await page.flush();
+  await page.flush();
+  assert.equal(page.elements.get('count-all').textContent, '(3)');
+  assert.equal(page.elements.get('count-matches').textContent, '(3)');
+
+  page.statusTabs.find((tab) => tab.dataset.filter === 'matches').listeners.click();
+  await page.flush();
+  await page.flush();
+  await page.poll();
+  assert.equal(page.elements.get('count-all').textContent, '(3)');
+  assert.equal(page.elements.get('count-matches').textContent, '(3)');
 });
 
 test('lần tải đầu gọi cả hai API trận ghép song song và giữ số đếm là -- khi đang tải', async () => {
@@ -639,6 +800,11 @@ test('tab Trận ghép áp dụng tìm kiếm và bộ lọc môn cho thẻ, s�
   assert.deepEqual(page.list.children.map((entry) => entry.dataset.matchId), ['pickle']);
   assert.equal(page.elements.get('count-matches').textContent, '(1)');
   assert.equal(page.elements.get('pagination-info').textContent, 'Trang 1 / 1 · 1 kết quả');
+  page.statusTabs.find((tab) => tab.dataset.filter === 'completed').listeners.click();
+  await page.flush();
+  await page.flush();
+  assert.equal(page.elements.get('count-all').textContent, '(1)');
+  assert.equal(page.elements.get('count-matches').textContent, '(1)');
 });
 
 test('lỗi tải trận ghép hiển thị riêng và không làm mất đơn đặt sân', async () => {

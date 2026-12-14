@@ -82,6 +82,7 @@
     radarCode: document.getElementById('radarCode'),
     radarError: document.getElementById('radarError'),
     radarReason: document.getElementById('radarReason'),
+    radarOpponentLink: document.getElementById('radarOpponentLink'),
     radarRetry: document.getElementById('radarRetry'),
     cancelAction: document.getElementById('btnOpenCancelFlow'),
     cancelResult: document.getElementById('cancel-result-message')
@@ -338,6 +339,8 @@
     elements.radarReason.hidden = true;
     elements.radarRetry.hidden = true;
     elements.radarCodeRow.hidden = true;
+    elements.radarOpponentLink.hidden = true;
+    elements.radarOpponentLink.href = '#';
     elements.matchCriteriaLabel.hidden = false;
     elements.matchCriteriaSummary.hidden = false;
     elements.matchRelaxedChip.hidden = true;
@@ -487,6 +490,11 @@
     if (view.state === 'MATCHED') {
       setText(elements.matchSoon, MatchFormat.statusLabel('MATCHED'));
       setText(elements.radarStatus, 'ĐÃ TÌM THẤY ĐỐI THỦ');
+      if (matchRequest.id) {
+        elements.radarOpponentLink.href =
+          `/ghep-doi-thanh-cong.html?request_id=${encodeURIComponent(String(matchRequest.id))}`;
+        elements.radarOpponentLink.hidden = false;
+      }
       setText(elements.radarCode, matchRequest.match_code || '--');
       elements.radarCodeRow.hidden = false;
       setText(elements.matchOpponent, [

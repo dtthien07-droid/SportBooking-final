@@ -64,7 +64,7 @@ function createPageHarness({ getMatchResult, requestId = '12' }) {
   return { elements };
 }
 
-function matchedResult(opponentName = 'Đối thủ A', sportType = 'BADMINTON') {
+function matchedResult(opponentName = 'Đối thủ A', sportType = 'BADMINTON', venue = {}) {
   return {
     match_request: {
       effective_status: 'MATCHED',
@@ -77,8 +77,8 @@ function matchedResult(opponentName = 'Đối thủ A', sportType = 'BADMINTON')
       },
       message: 'Hẹn gặp tại sân.',
       slots: [{
-        facility_name: 'Âu Lạc',
-        court_name: 'Sân 2',
+        facility_name: venue.facility_name || 'Âu Lạc',
+        court_name: venue.court_name || 'Sân 2',
         sport_type: sportType,
         service_date: '2026-12-13',
         starts_at: '20:00:00',
@@ -135,6 +135,7 @@ test('result page renders sanitized opponent and match details for either partic
         return matchedResult(opponentName, sportType);
       }
     });
+
     await new Promise(setImmediate);
     assert.equal(page.elements.get('matchOpponentName').textContent, opponentName);
     assert.equal(page.elements.get('matchOpponentSkill').textContent, 'Trình độ: Trung cấp');
@@ -150,6 +151,19 @@ test('result page renders sanitized opponent and match details for either partic
     assert.equal(page.elements.get('matchResultContent').hidden, false);
     assert.equal(page.elements.get('matchResultError').hidden, true);
   }
+});
+
+test('result venue displays a matching facility and court name only once', async () => {
+  const page = createPageHarness({
+    async getMatchResult() {
+      return matchedResult('Đối thủ A', 'BADMINTON', {
+        facility_name: '  Âu Lạc  ',
+        court_name: 'âu lạc'
+      });
+    }
+  });
+  await new Promise(setImmediate);
+  assert.equal(page.elements.get('matchVenue').textContent, 'Âu Lạc');
 });
 
 test('result page retry reloads data after a request error', async () => {

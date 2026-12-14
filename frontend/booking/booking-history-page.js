@@ -79,8 +79,6 @@
     totalPages: 0,
     countdowns: new Map(),
     facilities: new Map(),
-    matchTotal: null,
-    bookingTotal: null,
     requestSequence: 0,
     loading: false,
     reviewBookingId: null,
@@ -301,30 +299,45 @@
 
   function renderSummary(summary) {
     const presentation = state.getBookingSummaryPresentation(summary);
-    current.bookingTotal = Number(presentation.counts.all);
     elements.upcomingCount.textContent = presentation.upcomingCount;
     elements.completedCount.textContent = presentation.completedCount;
     elements.totalSpent.textContent = presentation.totalSpent;
     for (const [filter, count] of Object.entries(presentation.counts)) {
+      if (filter === 'all') continue;
       elements.counts[filter].textContent = `(${count})`;
     }
-    updateMatchCounts();
   }
 
-  function updateMatchCounts(allCount, matchCount = current.matchTotal) {
-    elements.counts.matches.textContent = Number.isSafeInteger(matchCount) && matchCount >= 0
-      ? `(${matchCount})`
-      : '(--)';
-    const displayedBookingCount = Number(elements.counts.all.textContent.replace(/[()]/g, ''));
-    const bookingCount = Number.isSafeInteger(current.bookingTotal) && current.bookingTotal >= 0
-      ? current.bookingTotal
-      : displayedBookingCount;
-    if (!Number.isSafeInteger(bookingCount) || bookingCount < 0
-        || !Number.isSafeInteger(matchCount) || matchCount < 0) {
-      elements.counts.all.textContent = '(--)';
-      return;
+  function getHistoryTabCounts({
+    bookingCount,
+    requests,
+    bookings,
+    joinedMatchCount,
+    matchCount,
+    matchError = false
+  }) {
+    if (matchError || !Number.isSafeInteger(bookingCount) || bookingCount < 0) {
+      return { all: null, matches: null };
     }
-    elements.counts.all.textContent = `(${allCount ?? bookingCount + matchCount})`;
+    if (Array.isArray(requests) && Array.isArray(bookings)) {
+      const visibleMatches = removeOwnedMatchCardsWithBookings(requests, bookings);
+      return { all: bookingCount + visibleMatches.length, matches: requests.length };
+    }
+    if (!Number.isSafeInteger(joinedMatchCount) || joinedMatchCount < 0
+        || !Number.isSafeInteger(matchCount) || matchCount < 0) {
+      return { all: null, matches: null };
+    }
+    return { all: bookingCount + joinedMatchCount, matches: matchCount };
+  }
+
+  function updateHistoryTabCounts(countInputs) {
+    const counts = getHistoryTabCounts(countInputs);
+    elements.counts.all.textContent = Number.isSafeInteger(counts.all) && counts.all >= 0
+      ? `(${counts.all})`
+      : '(--)';
+    elements.counts.matches.textContent = Number.isSafeInteger(counts.matches) && counts.matches >= 0
+      ? `(${counts.matches})`
+      : '(--)';
   }
 
   function setTabStyle(activeTab) {
@@ -459,6 +472,13 @@
       matchSummary.textContent = `Tìm đối: ${matchLabel}`
         + (matchRequest.match_code ? ` · ${matchRequest.match_code}` : '');
       card.querySelector('[data-booking-content]').prepend(matchSummary);
+      if (matchRequest.status === 'MATCHED' && matchRequest.id) {
+        const matchLink = document.createElement('a');
+        matchLink.className = 'inline-flex items-center gap-1 rounded-xl border border-primary px-4 py-2 text-xs font-bold text-primary';
+        matchLink.textContent = 'Xem trận ghép';
+        matchLink.href = `/ghep-doi-thanh-cong.html?request_id=${encodeURIComponent(String(matchRequest.id))}`;
+        card.querySelector('[data-booking-actions]').append(matchLink);
+      }
     }
     const amount = card.querySelector('[data-paid-amount]');
     amount.textContent = formatMoney(booking.paid_amount);
@@ -700,6 +720,22 @@
     };
   }
 
+  async function loadBookingCount() {
+    const result = await window.SportBookingApi.listBookings({
+      status: undefined,
+      page: 1,
+      pageSize: 1,
+      q: current.q,
+      sport: current.sport === 'all' ? undefined : current.sport
+    });
+    if (!Array.isArray(result?.bookings)
+        || !Number.isSafeInteger(Number(result?.pagination?.total))
+        || Number(result.pagination.total) < 0) {
+      throw new TypeError('Máy chủ trả về số lượng đơn đặt sân không hợp lệ.');
+    }
+    return { total: Number(result.pagination.total) };
+  }
+
   async function loadMatchSource(fetchPage, options, loadAll) {
     const pageSizeForRequest = loadAll ? 50 : 1;
     const first = await fetchPage({
@@ -738,7 +774,7 @@
 
   async function loadMatchHistory(loadAll) {
     if (window.SportBookingConfig?.matchmakingEnabled === false) {
-      return { requests: [], total: 0, error: null };
+      return { requests: [], total: 0, joinedTotal: 0, error: null };
     }
     const api = window.SportBookingMatchmakingApi;
     if (!api || typeof api.getMyMatches !== 'function'
@@ -746,6 +782,7 @@
       return {
         requests: [],
         total: null,
+        joinedTotal: null,
         error: 'Không tải được lịch sử trận ghép.'
       };
     }
@@ -757,6 +794,7 @@
     const ids = new Set();
     const failures = [];
     let total = 0;
+    let joinedTotal = 0;
     for (const [index, result] of groups.entries()) {
       if (result.status === 'rejected') {
         const apiName = index === 0 ? 'getMyMatches' : 'getOwnedRequests';
@@ -769,16 +807,18 @@
         continue;
       }
       total += result.value.total;
+      if (index === 0) joinedTotal = result.value.total;
       for (const request of result.value.requests) {
         const id = String(request.id || '');
         if (!id || ids.has(id)) continue;
         ids.add(id);
-        requests.push(request);
+        requests.push({ ...request, is_owner: index === 1 });
       }
     }
     return {
       requests,
       total: failures.length ? null : total,
+      joinedTotal: failures.length ? null : joinedTotal,
       error: failures.length ? [...new Set(failures)].join(' ') : null
     };
   }
@@ -803,20 +843,39 @@
     card.className = 'rounded-2xl border border-slate-200 bg-white p-5';
     card.dataset.historyEntry = 'match';
     card.dataset.matchId = String(match.id);
+    const facilityName = displayText(match.facility_name, 'Cơ sở');
+    const courtName = displayText(match.court_name, 'Sân');
+    const venue = courtName.trim().toLocaleLowerCase('vi')
+      === facilityName.trim().toLocaleLowerCase('vi')
+      ? facilityName
+      : `${facilityName} · ${courtName}`;
     const title = document.createElement('h2');
     title.className = 'text-lg font-bold';
-    title.textContent = `Trận ghép · ${match.facility_name || 'Cơ sở'} · ${match.court_name || 'Sân'}`;
+    title.textContent = `Trận ghép · ${venue}`;
     const schedule = document.createElement('p');
     schedule.className = 'mt-2 text-sm text-slate-600';
-    schedule.textContent = `${match.service_date || '--'} · ${String(match.starts_at || '').slice(0, 5)}–${String(match.ends_at || '').slice(0, 5)}`;
+    schedule.textContent = `${formatDate(match.service_date)} · ${String(match.starts_at || '').slice(0, 5)}–${String(match.ends_at || '').slice(0, 5)}`;
     const code = document.createElement('p');
     code.className = 'mt-2 font-mono font-bold text-emerald-700';
     code.textContent = match.match_code || '--';
     const contribution = document.createElement('p');
     contribution.className = 'mt-2 text-sm';
     contribution.textContent = `Tiền đóng góp tại sân: ${/^(0|[1-9]\d*)$/.test(String(match.contribution_amount)) ? `${new Intl.NumberFormat('vi-VN').format(BigInt(match.contribution_amount))} đ` : '--'}`;
-    card.append(title, schedule, code, contribution);
+    const detailLink = document.createElement('a');
+    detailLink.className = 'mt-4 inline-flex items-center gap-1 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-white';
+    detailLink.textContent = 'Xem chi tiết';
+    detailLink.href = match.is_owner === true
+      ? window.SportBookingBackNav.buildDetailUrl(match.booking_id, currentPagePath())
+      : `/ghep-doi-thanh-cong.html?request_id=${encodeURIComponent(String(match.id))}`;
+    card.append(title, schedule, code, contribution, detailLink);
     return card;
+  }
+
+  function removeOwnedMatchCardsWithBookings(requests, bookings) {
+    const bookingIds = new Set(bookings.map((booking) => String(booking.booking_id || '')));
+    return requests.filter((request) => (
+      request.is_owner !== true || !bookingIds.has(String(request.booking_id || ''))
+    ));
   }
 
   function historyItemTimestamp(item) {
@@ -876,12 +935,14 @@
     updateUrl();
     try {
       const combinedView = current.filter === 'all' || current.filter === 'matches';
+      const needsFilteredCounts = Boolean(current.q) || current.sport !== 'all';
+      const loadAllForCounts = combinedView || needsFilteredCounts;
       const shouldRefreshSummary = refreshSummary
         || !quiet
         || Date.now() - summaryRefreshedAt >= 30000;
-      const [result, summary, matchHistory] = await Promise.all([
+      const [result, summary, matchHistory, countBookings] = await Promise.all([
         combinedView
-          ? current.filter === 'all' ? loadAllBookings() : Promise.resolve(null)
+          ? loadAllBookings()
           : window.SportBookingApi.listBookings({
             status: filterStatuses[current.filter],
             page: current.page,
@@ -892,14 +953,16 @@
         shouldRefreshSummary
           ? window.SportBookingApi.getBookingSummary()
           : Promise.resolve(null),
-        loadMatchHistory(combinedView)
+        loadMatchHistory(loadAllForCounts),
+        !combinedView
+          ? needsFilteredCounts ? loadAllBookings() : loadBookingCount()
+          : Promise.resolve(null)
       ]);
       if (requestSequence !== current.requestSequence) return;
       if (shouldRefreshSummary && !summary) return;
       if (result && (!Array.isArray(result.bookings) || !result.pagination)) {
         throw new TypeError('Máy chủ trả về lịch sử đặt sân không hợp lệ.');
       }
-      current.matchTotal = matchHistory.total;
       elements.matchError.hidden = !matchHistory.error;
       if (matchHistory.error) {
         elements.matchErrorMessage.textContent = matchHistory.error;
@@ -907,26 +970,40 @@
       if (summary) {
         renderSummary(summary);
         summaryRefreshedAt = Date.now();
-      } else {
-        updateMatchCounts();
       }
       if (combinedView) {
         const matchedRequests = filterMatchHistory(matchHistory.requests);
+        updateHistoryTabCounts({
+          bookingCount: result.total,
+          requests: matchedRequests,
+          bookings: result.bookings,
+          matchError: Boolean(matchHistory.error)
+        });
         if (current.filter === 'matches') {
-          elements.counts.matches.textContent = matchHistory.error
-            ? '(--)'
-            : `(${matchedRequests.length})`;
           await renderCombinedHistory([], matchedRequests, requestSequence);
           return;
         }
-        current.bookingTotal = result.total;
-        const renderedTotal = result.total + matchedRequests.length;
-        updateMatchCounts(
-          matchHistory.error ? undefined : renderedTotal,
-          matchHistory.error ? null : matchedRequests.length
+        const visibleMatches = removeOwnedMatchCardsWithBookings(
+          matchedRequests,
+          result.bookings
         );
-        await renderCombinedHistory(result.bookings, matchedRequests, requestSequence);
+        await renderCombinedHistory(result.bookings, visibleMatches, requestSequence);
         return;
+      }
+      if (Array.isArray(countBookings.bookings)) {
+        updateHistoryTabCounts({
+          bookingCount: countBookings.total,
+          requests: filterMatchHistory(matchHistory.requests),
+          bookings: countBookings.bookings,
+          matchError: Boolean(matchHistory.error)
+        });
+      } else {
+        updateHistoryTabCounts({
+          bookingCount: countBookings.total,
+          joinedMatchCount: matchHistory.joinedTotal,
+          matchCount: matchHistory.total,
+          matchError: Boolean(matchHistory.error)
+        });
       }
       if (result.pagination.total_pages > 0 && current.page > result.pagination.total_pages) {
         current.page = result.pagination.total_pages;
