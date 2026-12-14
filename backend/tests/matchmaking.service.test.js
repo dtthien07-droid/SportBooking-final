@@ -163,7 +163,7 @@ test('two simultaneous join attempts produce one match code and one notification
     now: () => CURRENT_TIME,
     generateCode: () => 'SPB-MATCH-AB12'
   });
-  const input = { participant_kind: 'INDIVIDUAL', format: 'DOUBLES' };
+  const input = { participant_kind: 'TEAM_REP', format: 'DOUBLES' };
   const results = await Promise.allSettled([
     service.joinRequest('8', '2', input, 'request-a'),
     service.joinRequest('8', '3', input, 'request-b')
@@ -191,7 +191,7 @@ test('join rejects a nonmatching profile and an existing booking conflict', asyn
 
   await assert.rejects(
     criteriaService.joinRequest('8', '4', {
-      participant_kind: 'INDIVIDUAL',
+      participant_kind: 'TEAM_REP',
       format: 'DOUBLES'
     }, 'request-profile-mismatch'),
     { status: 400, code: 'MATCH_CRITERIA_MISMATCH' }
@@ -204,7 +204,7 @@ test('join rejects a nonmatching profile and an existing booking conflict', asyn
   });
   await assert.rejects(
     conflictService.joinRequest('8', '2', {
-      participant_kind: 'INDIVIDUAL',
+      participant_kind: 'TEAM_REP',
       format: 'DOUBLES'
     }, 'request-booking-conflict'),
     { status: 409, code: 'MATCH_BOOKING_CONFLICT' }
@@ -213,7 +213,7 @@ test('join rejects a nonmatching profile and an existing booking conflict', asyn
   assert.equal(conflictRepository.state.notifications.length, 0);
 });
 
-test('football join requires a team representative while other sports keep both roles', async () => {
+test('football requires a team representative and badminton role follows the format', async () => {
   const repository = createConcurrentRepository({ sportType: 'FOOTBALL_MINI' });
   const lockUser = repository.lockUser;
   repository.lockUser = async (connection, userId) => ({
@@ -291,6 +291,67 @@ test('football join requires a team representative while other sports keep both 
   assert.equal(result.match_request.status, 'MATCHED');
 });
 
+test('join rejects a participant role that conflicts with the match format', async () => {
+  for (const [sportType, format, participantKind] of [
+    ['BADMINTON', 'SINGLES', 'TEAM_REP'],
+    ['PICKLEBALL', 'DOUBLES', 'INDIVIDUAL']
+  ]) {
+    const repository = createConcurrentRepository({ sportType });
+    repository.state.request.format = format;
+    const service = createMatchmakingService(repository, {
+      enabled: true,
+      now: () => CURRENT_TIME
+    });
+
+    await assert.rejects(
+      service.joinRequest('8', '2', {
+        participant_kind: participantKind,
+        format
+      }),
+      { status: 400, code: 'MATCH_PARTICIPANT_KIND_MISMATCH' }
+    );
+    assert.equal(repository.state.request.status, 'SEARCHING');
+  }
+});
+
+test('join accepts the participant role matching singles or doubles', async () => {
+  for (const [sportType, format, participantKind] of [
+    ['BADMINTON', 'SINGLES', 'INDIVIDUAL'],
+    ['PICKLEBALL', 'DOUBLES', 'TEAM_REP']
+  ]) {
+    const repository = createConcurrentRepository({ sportType });
+    repository.state.request.format = format;
+    const service = createMatchmakingService(repository, {
+      enabled: true,
+      now: () => CURRENT_TIME,
+      generateCode: () => 'SPB-MATCH-ROLE'
+    });
+
+    const result = await service.joinRequest('8', '2', {
+      participant_kind: participantKind,
+      format
+    });
+
+    assert.equal(result.match_request.status, 'MATCHED');
+  }
+});
+
+test('legacy requests without a format retain existing join behavior', async () => {
+  const repository = createConcurrentRepository();
+  repository.state.request.format = null;
+  const service = createMatchmakingService(repository, {
+    enabled: true,
+    now: () => CURRENT_TIME,
+    generateCode: () => 'SPB-MATCH-OLD1'
+  });
+
+  const result = await service.joinRequest('8', '2', {
+    participant_kind: 'INDIVIDUAL'
+  });
+
+  assert.equal(result.match_request.status, 'MATCHED');
+});
+
 test('football team criteria ignore ANY gender and relaxed criteria', async () => {
   const anyRepository = createConcurrentRepository({ sportType: 'FOOTBALL_MINI' });
   anyRepository.state.request.gender_criterion = 'ANY';
@@ -332,13 +393,13 @@ test('relaxed requests ignore gender and skill but continue to enforce format', 
 
   await assert.rejects(
     service.joinRequest('8', '5', {
-      participant_kind: 'INDIVIDUAL',
+      participant_kind: 'TEAM_REP',
       format: 'SINGLES'
     }, 'request-relaxed-wrong-format'),
     { status: 400, code: 'MATCH_FORMAT_MISMATCH' }
   );
   const result = await service.joinRequest('8', '5', {
-    participant_kind: 'INDIVIDUAL',
+    participant_kind: 'TEAM_REP',
     format: 'DOUBLES'
   }, 'request-relaxed-correct-format');
 

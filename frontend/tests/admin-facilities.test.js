@@ -60,6 +60,19 @@ test('facility forms reject invalid hours, unsafe URLs, and excessive amenities'
   }), /tối đa 20/);
 });
 
+test('facility review ratings use the shared one-decimal display formatter', () => {
+  const homeHtml = fs.readFileSync(path.join(frontendRoot, 'trangchu-user.html'), 'utf8');
+  const detailHtml = fs.readFileSync(path.join(frontendRoot, 'chi-tiet-san.html'), 'utf8');
+  assert.match(homeHtml, /src="\/shared\/format\.js"[^>]*defer/);
+  assert.match(detailHtml, /src="\/shared\/format\.js"[^>]*defer/);
+  assert.match(html, /src="\/shared\/format\.js" defer/);
+  assert.match(homePage, /SportBookingFormat\.formatFacilityRating\(facility\.rating\)/);
+  assert.match(searchPage, /SportBookingFormat\.formatFacilityRating\(facility\.rating\)/);
+  assert.match(detailPage, /SportBookingFormat\.formatFacilityRating\(rating\)/);
+  assert.match(page, /SportBookingFormat\.formatFacilityRating\(average\)/);
+  assert.match(page, /SportBookingFormat\.formatFacilityRating\(review\.rating\)/);
+});
+
 test('facility toggle events resolve the facility attached to the clicked control', () => {
   const facilities = [
     { id: '11', name: 'Cơ sở đầu' },

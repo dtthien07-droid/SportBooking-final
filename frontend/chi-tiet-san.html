@@ -130,16 +130,6 @@
                             <p id="facilityDescription" class="max-w-3xl text-sm text-on-surface-variant" hidden></p>
                         </div>
 
-                        <div class="flex items-center gap-space-md">
-                            <button type="button" disabled aria-disabled="true" class="inline-flex items-center gap-1 px-4 py-2.5 rounded-xl bg-surface-container-lowest shadow-sm text-on-surface-variant text-xs font-semibold border opacity-50 cursor-not-allowed">
-                                <svg class="text-[18px]" data-sb-icon="share"></svg>
-                                <span>Chia sẻ</span>
-                            </button>
-                            <button type="button" disabled aria-disabled="true" class="inline-flex items-center gap-1 px-4 py-2.5 rounded-xl bg-surface-container-lowest shadow-sm text-on-surface-variant text-xs font-semibold border opacity-50 cursor-not-allowed">
-                                <svg class="text-[18px]" data-sb-icon="favorite_border"></svg>
-                                <span>Lưu lại</span>
-                            </button>
-                        </div>
                     </div>
                 </section>
 
@@ -265,17 +255,17 @@
 
                         <!-- 6. BẢN ĐỒ VỊ TRÍ & LINK MAP CHÍNH XÁC -->
                         <section id="mapSection" class="bg-surface-container-lowest rounded-2xl p-space-lg shadow-sm flex flex-col gap-space-md border border-gray-100" hidden>
-                            <div class="flex items-center justify-between border-b pb-2">
-                                <h2 class="text-base font-bold text-on-surface flex items-center gap-space-xs">
+                            <div class="flex flex-wrap items-center gap-x-3 gap-y-2 border-b pb-2">
+                                <h2 class="min-w-0 flex-1 basis-64 text-base font-bold text-on-surface flex items-center gap-space-xs">
                                     <svg class="text-primary text-[22px]" data-sb-icon="map"></svg>
                                     <span>Bản đồ & Vị trí di chuyển</span>
                                 </h2>
-                                <a id="btnExternalMaps" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-primary text-white font-bold text-xs shadow-sm hover:bg-primary-container transition-all" href="#" target="_blank" rel="noopener noreferrer">
+                                <a id="btnExternalMaps" class="ml-auto shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-primary text-white font-bold text-xs shadow-sm hover:bg-primary-container transition-all" href="#" target="_blank" rel="noopener noreferrer">
                                     <svg class="text-[16px]" data-sb-icon="near_me"></svg>
-                                      <span>Xem trên bản đồ</span>
+                                    <span>Xem trên bản đồ</span>
                                     <svg class="text-[14px]" data-sb-icon="open_in_new"></svg>
                                 </a>
-                                <p id="mapSourceNote" class="text-xs text-on-surface-variant" aria-live="polite"></p>
+                                <p id="mapSourceNote" class="basis-full text-xs text-on-surface-variant" aria-live="polite"></p>
                             </div>
 
                             <p class="text-sm text-on-surface-variant">Vị trí cơ sở trên bản đồ.</p>
@@ -340,13 +330,6 @@
                                 <label for="courtPicker" class="text-xs font-bold text-on-surface">Chọn sân</label>
                                 <select id="courtPicker" class="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm"></select>
                             </div>
-                            <div id="gameModeContainer" class="flex flex-col gap-1.5" hidden>
-                                <label for="gameMode" class="text-xs font-bold text-on-surface">Thể thức</label>
-                                <select id="gameMode" class="w-full rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm">
-                                    <option value="SINGLES">Đơn</option>
-                                    <option value="DOUBLES">Đôi</option>
-                                </select>
-                            </div>
                             <div class="flex flex-col gap-2 border-t pt-3">
                                 <label class="text-xs font-bold text-on-surface" for="slotDateOptions">Ngày chơi — 14 ngày kể từ hôm nay</label>
                                 <div id="slotDateOptions" class="grid grid-cols-2 sm:grid-cols-4 gap-2" aria-label="Chọn ngày"></div>
@@ -402,7 +385,7 @@
         </div>
     </aside>
 
-    <script src="/shared/header-state.js" defer></script><script src="/shared/header.js" defer></script><script src="/shared/slot-selection.js" defer></script><script src="/booking/bookings-api.js" defer></script><script src="/reviews/reviews-api.js" defer></script><script src="/matchmaking/matchmaking-format.js" defer></script><script src="/matchmaking/match-slot.js" defer></script><script src="/matchmaking/matchmaking-api.js" defer></script><script src="/matchmaking/join-confirmation.js" defer></script>
+    <script src="/shared/header-state.js" defer></script><script src="/shared/header.js" defer></script><script src="/shared/format.js" defer></script><script src="/shared/slot-selection.js" defer></script><script src="/booking/bookings-api.js" defer></script><script src="/reviews/reviews-api.js" defer></script><script src="/matchmaking/matchmaking-format.js" defer></script><script src="/matchmaking/match-slot.js" defer></script><script src="/matchmaking/matchmaking-api.js" defer></script><script src="/matchmaking/join-confirmation.js" defer></script>
     <script src="/chi-tiet-san.js" defer></script>
 </body>
 </html>

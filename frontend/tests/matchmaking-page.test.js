@@ -270,7 +270,12 @@ test('shared join confirmation uses real API fields and textContent only', () =>
   assert.match(joinConfirmationSource, /Cập nhật hồ sơ/);
   assert.match(joinConfirmationSource, /Chủ trận đã nới lỏng tiêu chí/);
   assert.match(joinConfirmationSource, /football \? 'Trình độ đội' : 'Trình độ'/);
-  assert.match(joinConfirmationSource, /participantOptions = football/);
+  assert.match(joinConfirmationSource, /elements\.participantRole\.textContent = football/);
+  assert.match(joinConfirmationSource, /Bạn tham gia cá nhân \(1 đấu 1\)/);
+  assert.match(joinConfirmationSource, /Bạn đại diện cho cặp của mình \(2 người\)/);
+  assert.match(joinConfirmationSource, /Bạn đại diện đội/);
+  assert.match(joinConfirmationSource, /participant_kind: football \|\| currentRequest\.format === 'DOUBLES'/);
+  assert.doesNotMatch(joinConfirmationSource, /Tham gia với vai trò|participantKind/);
   assert.match(joinConfirmationSource, /formatServiceDate\(slot\.service_date\)/);
   assert.match(joinConfirmationSource, /profile_match\.skill_missing \? 'Chưa cập nhật'/);
   assert.match(joinConfirmationSource, /team_skill: teamSkill\.value/);

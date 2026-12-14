@@ -124,6 +124,14 @@
           window.SportBookingMatchmakingFormat.formatTimeRange(slot.starts_at, slot.ends_at)
         }`
       ).join(', ');
+      const format = document.getElementById('matchFormat');
+      const supportsFormat = ['BADMINTON', 'PICKLEBALL'].includes(
+        String(first.sport_type || '').toUpperCase()
+      );
+      format.hidden = !supportsFormat || !request.format;
+      format.textContent = format.hidden
+        ? ''
+        : `Thể thức: ${window.SportBookingMatchmakingFormat.formatLabel(request.format)}`;
       document.getElementById('matchCode').textContent = request.match_code || '--';
       document.getElementById('matchContribution').textContent =
         `Tiền đóng góp tại sân: ${money(request.contribution_amount)} · thanh toán trực tiếp`;

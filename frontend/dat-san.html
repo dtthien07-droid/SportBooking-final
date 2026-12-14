@@ -146,6 +146,30 @@
                                         </button>
                                     </div>
 
+                                    <!-- Thể thức áp dụng cho cả ghép ngẫu nhiên và theo tiêu chí -->
+                                    <div id="matchFormatCriterion" data-match-criterion="format" data-match-criterion-label="Thể thức thi đấu" hidden>
+                                        <span class="block text-xs font-bold text-on-surface mb-2">Thể thức thi đấu</span>
+                                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                            <label class="format-card choice-card p-3 rounded-xl flex items-center gap-3">
+                                                <input class="choice-input" type="radio" name="match_format" value="SINGLES" checked>
+                                                <span class="choice-indicator format-radio"></span>
+                                                <div>
+                                                    <span class="choice-title text-xs font-bold block">Đánh đơn (1 vs 1)</span>
+                                                    <span class="text-[11px] text-gray-500">Tìm 01 người so tài đối kháng</span>
+                                                </div>
+                                            </label>
+
+                                            <label class="format-card choice-card p-3 rounded-xl flex items-center gap-3">
+                                                <input class="choice-input" type="radio" name="match_format" value="DOUBLES">
+                                                <span class="choice-indicator format-radio"></span>
+                                                <div>
+                                                    <span class="choice-title text-xs font-bold block">Đánh đôi / Ghép đội</span>
+                                                    <span class="text-[11px] text-on-surface-variant">Tìm thêm đồng đội ghép trận giao hữu</span>
+                                                </div>
+                                            </label>
+                                        </div>
+                                    </div>
+
                                     <!-- VIEW A: GHÉP NGẪU NHIÊN -->
                                     <div class="hidden flex-col gap-2" id="randomSearchInfo">
                                         <div class="flex items-center gap-3 p-3.5 rounded-xl bg-surface-container-low border border-gray-200">
@@ -224,30 +248,6 @@
                                                         </div>
                                                         <div class="text-amber-500 text-xs mb-1.5">★ ★ ★</div>
                                                         <p class="text-[11px] text-gray-500 leading-relaxed" data-match-skill-description="GOOD">Trên 3 năm, chiến thuật linh hoạt, phong trào tốt.</p>
-                                                    </div>
-                                                </label>
-                                            </div>
-                                        </div>
-
-                                        <!-- 3. Thể thức thi đấu -->
-                                        <div id="matchFormatCriterion" data-match-criterion="format" data-match-criterion-label="Thể thức thi đấu">
-                                            <span class="block text-xs font-bold text-on-surface mb-2" data-match-criterion-title>3. Thể thức thi đấu</span>
-                                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                                <label class="format-card choice-card p-3 rounded-xl flex items-center gap-3">
-                                                    <input class="choice-input" type="radio" name="match_format" value="SINGLES" checked>
-                                                    <span class="choice-indicator format-radio"></span>
-                                                    <div>
-                                                        <span class="choice-title text-xs font-bold block">Đánh đơn (1 vs 1)</span>
-                                                        <span class="text-[11px] text-gray-500">Tìm 01 người so tài đối kháng</span>
-                                                    </div>
-                                                </label>
-
-                                                <label class="format-card choice-card p-3 rounded-xl flex items-center gap-3">
-                                                    <input class="choice-input" type="radio" name="match_format" value="DOUBLES">
-                                                    <span class="choice-indicator format-radio"></span>
-                                                    <div>
-                                                        <span class="choice-title text-xs font-bold block">Đánh đôi / Ghép đội</span>
-                                                        <span class="text-[11px] text-on-surface-variant">Tìm thêm đồng đội ghép trận giao hữu</span>
                                                     </div>
                                                 </label>
                                             </div>

@@ -59,7 +59,7 @@ function findNode(node, predicate) {
   return null;
 }
 
-async function openFootballJoin(request) {
+async function openJoin(request) {
   const body = new FakeNode('body');
   const assignedUrls = [];
   const joinPayloads = [];
@@ -90,6 +90,9 @@ async function openFootballJoin(request) {
   const participantKind = findNode(body, (node) =>
     node.attributes.get('aria-label') === 'Tham gia với vai trò'
   );
+  const participantRole = findNode(body, (node) =>
+    node.tagName === 'p' && node.textContent.startsWith('Bạn ')
+  );
   const profile = findNode(body, (node) =>
     node.className.includes('border-slate-200')
   );
@@ -104,6 +107,7 @@ async function openFootballJoin(request) {
     assignedUrls,
     joinPayloads,
     participantKind,
+    participantRole,
     profile,
     teamGender,
     teamSelection,
@@ -136,11 +140,11 @@ function footballRequest(criteria = {}) {
 }
 
 test('football join uses required team choices and submits only team criteria', async () => {
-  const join = await openFootballJoin(footballRequest());
+  const join = await openJoin(footballRequest());
   const confirm = join.actions.children[1];
 
-  assert.equal(join.participantKind.children.length, 1);
-  assert.equal(join.participantKind.children[0].textContent, 'Đại diện đội');
+  assert.equal(join.participantKind, null);
+  assert.equal(join.participantRole.textContent, 'Bạn đại diện đội');
   assert.equal(join.teamSelection.hidden, false);
   assert.equal(join.profile.hidden, true);
   assert.equal(confirm.disabled, true);
@@ -171,7 +175,7 @@ test('football join uses required team choices and submits only team criteria', 
 });
 
 test('football ANY and relaxed criteria do not block the selected team', async () => {
-  const anyGender = await openFootballJoin(footballRequest({
+  const anyGender = await openJoin(footballRequest({
     gender_criterion: 'ANY',
     skill_criterion: null
   }));
@@ -181,7 +185,7 @@ test('football ANY and relaxed criteria do not block the selected team', async (
   anyGender.teamGender.listeners.get('change')();
   assert.equal(anyGender.actions.children[1].disabled, false);
 
-  const relaxed = await openFootballJoin(footballRequest({
+  const relaxed = await openJoin(footballRequest({
     relaxed: true
   }));
   relaxed.teamSkill.value = 'GOOD';
@@ -189,4 +193,53 @@ test('football ANY and relaxed criteria do not block the selected team', async (
   relaxed.teamSkill.listeners.get('change')();
   relaxed.teamGender.listeners.get('change')();
   assert.equal(relaxed.actions.children[1].disabled, false);
+});
+
+test('singles and doubles automatically select their matching participant role', async () => {
+  for (const [sportType, format, label, participantKind] of [
+    ['BADMINTON', 'SINGLES', 'Bạn tham gia cá nhân (1 đấu 1)', 'INDIVIDUAL'],
+    ['PICKLEBALL', 'DOUBLES', 'Bạn đại diện cho cặp của mình (2 người)', 'TEAM_REP']
+  ]) {
+    const request = footballRequest({
+      format,
+      slots: [{
+        sport_type: sportType,
+        facility_name: 'Nhà thi đấu',
+        court_name: 'Sân 1',
+        service_date: '2027-01-02',
+        starts_at: '09:00:00',
+        ends_at: '10:00:00'
+      }]
+    });
+    const join = await openJoin(request);
+    assert.equal(join.participantKind, null);
+    assert.equal(join.participantRole.textContent, label);
+
+    await join.actions.children[1].listeners.get('click')();
+    assert.deepEqual(JSON.parse(JSON.stringify(join.joinPayloads[0])), {
+      participant_kind: participantKind,
+      format
+    });
+  }
+});
+
+test('legacy request without format remains joinable using the default individual role', async () => {
+  const request = footballRequest({
+    slots: [{
+      sport_type: 'BADMINTON',
+      facility_name: 'Nhà thi đấu',
+      court_name: 'Sân 1',
+      service_date: '2027-01-02',
+      starts_at: '09:00:00',
+      ends_at: '10:00:00'
+    }]
+  });
+  delete request.format;
+  const join = await openJoin(request);
+
+  assert.equal(join.participantRole.textContent, 'Bạn tham gia cá nhân (1 đấu 1)');
+  await join.actions.children[1].listeners.get('click')();
+  assert.deepEqual(JSON.parse(JSON.stringify(join.joinPayloads[0])), {
+    participant_kind: 'INDIVIDUAL'
+  });
 });

@@ -43,6 +43,7 @@ function createPageHarness({ getMatchResult, requestId = '12' }) {
         INTERMEDIATE: 'Trung cấp'
       }[level] || 'Chưa cập nhật'),
       genderLabel: (gender) => ({ FEMALE: 'Nữ', MALE: 'Nam' }[gender] || ''),
+      formatLabel: (format) => ({ SINGLES: 'Đơn', DOUBLES: 'Đôi' }[format] || ''),
       formatDateVi: (date) => date,
       formatTimeRange: (start, end) => `${start} – ${end}`
     }
@@ -83,6 +84,7 @@ function matchedResult(opponentName = 'Đối thủ A', sportType = 'BADMINTON')
         starts_at: '20:00:00',
         ends_at: '21:00:00'
       }],
+      format: sportType === 'FOOTBALL_MINI' ? 'SINGLES' : 'DOUBLES',
       match_code: 'SPB-MATCH-AB12',
       contribution_amount: '150000'
     }
@@ -120,19 +122,25 @@ test('football result labels opponent skill as team skill', async () => {
   });
   await new Promise(setImmediate);
   assert.equal(page.elements.get('matchOpponentSkill').textContent, 'Trình độ đội: Trung cấp');
+  assert.equal(page.elements.get('matchFormat').hidden, true);
 });
 
 test('result page renders sanitized opponent and match details for either participant response', async () => {
-  for (const opponentName of ['Đối thủ A', 'Đối thủ B']) {
+  for (const [opponentName, sportType] of [
+    ['Đối thủ A', 'BADMINTON'],
+    ['Đối thủ B', 'PICKLEBALL']
+  ]) {
     const page = createPageHarness({
       async getMatchResult() {
-        return matchedResult(opponentName);
+        return matchedResult(opponentName, sportType);
       }
     });
     await new Promise(setImmediate);
     assert.equal(page.elements.get('matchOpponentName').textContent, opponentName);
     assert.equal(page.elements.get('matchOpponentSkill').textContent, 'Trình độ: Trung cấp');
     assert.equal(page.elements.get('matchVenue').textContent, 'Âu Lạc · Sân 2');
+    assert.equal(page.elements.get('matchFormat').textContent, 'Thể thức: Đôi');
+    assert.equal(page.elements.get('matchFormat').hidden, false);
     assert.equal(page.elements.get('matchCode').textContent, 'SPB-MATCH-AB12');
     assert.equal(page.elements.get('matchMessage').textContent, 'Hẹn gặp tại sân.');
     assert.equal(page.elements.get('matchOpponentPhone').textContent, '0912345678');

@@ -18,6 +18,11 @@ test('detail page has real review states and no initial-rating text', () => {
   assert.doesNotMatch(script, /court\.rating|initial_rating/);
   assert.match(script, /reviewsApi\.getSummary\(courtId\)/);
   assert.match(script, /reviewsApi\.listPublic\(courtId, page, limit\)/);
+  assert.match(script, /SportBookingFormat\.formatFacilityRating\(rating\)/);
+  assert.doesNotMatch(html, /id="gameModeContainer"|id="gameMode"/);
+  assert.doesNotMatch(html, /<span>Chia sẻ<\/span>|<span>Lưu lại<\/span>/);
+  assert.match(html, /flex flex-wrap items-center gap-x-3 gap-y-2 border-b pb-2/);
+  assert.match(html, /id="btnExternalMaps" class="ml-auto shrink-0/);
   assert.match(script, /Promise\.allSettled/);
   assert.match(script, /reviewErrorMessage/);
   assert.match(html, /Chưa có đánh giá/);
@@ -67,6 +72,8 @@ test('admin reviews are a sibling view with review stats and view-only fields', 
   assert.match(facilitiesScript, /return \{ court_id: value \}/);
   assert.match(facilitiesScript, /reviewPage = 1;\s+loadReviews\(\);/);
   assert.match(facilitiesScript, /renderReviewStats\(data\.reviews, Number\(data\.pagination\.total\)\)/);
+  assert.match(facilitiesScript, /SportBookingFormat\.formatFacilityRating\(average\)/);
+  assert.match(facilitiesScript, /SportBookingFormat\.formatFacilityRating\(review\.rating\)/);
   assert.match(facilitiesScript, /renderReviewRowsMessage\(message\)/);
   assert.match(facilitiesScript, /review\.is_anonymous \? 'Người chơi ẩn danh'/);
   assert.match(facilitiesScript, /reviewsApi\.hide/);

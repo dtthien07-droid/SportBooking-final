@@ -1,3 +1,22 @@
+# 2026-12-14 — Xác nhận hoàn thành Module 3 và vai trò ghép đối trên local
+- Người dùng xác nhận kiểm thử thủ công Module 3 và thay đổi vai trò xin ghép theo thể thức trên local đều đạt.
+- Roadmap đánh dấu Module 3, các mục 3.2 và 3.4 là **Hoàn thành (local)**; 3.1 và 3.3 đã hoàn tất trước đó.
+- Chưa kiểm riêng gallery nhiều ảnh và số lượng/nội dung đánh giá do API không cung cấp dữ liệu; không đánh dấu các phần này hoàn tất riêng và không tạo dữ liệu giả.
+- Không sửa code, không commit/push; không xác nhận triển khai Render/TiDB.
+
+# 2026-12-14 — Vai trò xin ghép theo thể thức (Module 11)
+- Bỏ lựa chọn vai trò thủ công; frontend tự gửi `INDIVIDUAL` cho Đơn, `TEAM_REP` cho Đôi và bóng đá, kèm dòng mô tả tương ứng.
+- Backend từ chối vai trò không khớp thể thức; yêu cầu cũ không có `format` tiếp tục xin ghép được, không cập nhật dữ liệu cũ.
+- Không đổi schema hoặc giá. Tiền đóng góp vẫn là `CEILING(50% tổng giá booking)` cho phía B/cả cặp; nếu là cặp thì các thành viên tự chia.
+- Test mới xác nhận FAIL trước sửa, PASS sau sửa. `npm test -- --frontend`: 376/376; `npm test`: 205/205.
+- Người dùng xác nhận kiểm tra thủ công thay đổi vai trò trên local đạt.
+
+# 2026-12-14 — Xác nhận hoàn thành Module 1 trên local
+- Người dùng xác nhận kiểm tra thủ công đăng ký, đăng nhập, hồ sơ, phân quyền, Điều khoản và Chính sách trên local đều đạt; roadmap chuyển Module 1 sang **Hoàn thành (local)**.
+- Migration `users.favorite_sport VARCHAR(32) NULL` đã được áp dụng và xác minh trên `sportbooking_dev` local; đã có trên `sportbooking_test`. Migration **chưa chạy trên Render/TiDB**.
+- Frontend tests: `npm test -- --frontend` đạt 372/372; backend tests gần nhất được ghi nhận 202/202.
+- Không sửa code; không commit/push.
+
 # 2026-12-14 — Hoàn thiện N1–N4 đăng ký và hồ sơ
 - Thay nội dung hai trang pháp lý theo mockup, chỉ thêm disclosure SĐT/email A/B sau `MATCHED`; form dùng dialog iframe đọc trực tiếp các trang và giữ gate tới khi cuộn hết cả hai.
 - Đăng ký lưu giới tính, môn và trình độ; `ADVANCED` được ánh xạ thành `GOOD`. Hồ sơ API/trang trả và cập nhật các trường; tài khoản cũ chưa có dữ liệu tiếp tục để trống.

@@ -129,8 +129,9 @@
     card.append(makeElement('p', 'text-sm text-on-surface-variant line-clamp-2', address));
 
     const details = makeElement('div', 'flex items-center justify-between gap-2 text-sm');
-    if (facility.rating !== null && facility.rating !== undefined) {
-      details.append(makeElement('span', 'font-semibold text-amber-600', `★ ${facility.rating}`));
+    const rating = window.SportBookingFormat.formatFacilityRating(facility.rating);
+    if (rating !== null) {
+      details.append(makeElement('span', 'font-semibold text-amber-600', `★ ${rating}`));
     }
     if (facility.price_min !== null && facility.price_min !== undefined) {
       details.append(makeElement(

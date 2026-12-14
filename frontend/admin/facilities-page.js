@@ -259,7 +259,8 @@
     el.reviewStatsTotal.textContent = Number.isFinite(total)
       ? new Intl.NumberFormat('vi-VN').format(total)
       : '—';
-    el.reviewStatsAverage.textContent = average === null ? '—' : `${average.toFixed(1)}/5`;
+    const formattedAverage = window.SportBookingFormat.formatFacilityRating(average);
+    el.reviewStatsAverage.textContent = formattedAverage === null ? '—' : `${formattedAverage}/5`;
     el.reviewStatsStatus.textContent = total === null ? '—' : `${visible} · ${hidden}`;
   }
 
@@ -282,7 +283,8 @@
       row.className = 'hover:bg-surface-container-low transition-colors';
       appendReviewCell(row, review.facility_name || '—');
       appendReviewCell(row, review.court_name || '—', 'font-semibold text-on-surface');
-      appendReviewCell(row, `${Number(review.rating)}/5`, 'whitespace-nowrap');
+      const rating = window.SportBookingFormat.formatFacilityRating(review.rating);
+      appendReviewCell(row, rating === null ? '—' : `${rating}/5`, 'whitespace-nowrap');
       appendReviewCell(row, review.comment || 'Không có nhận xét', 'max-w-[360px] whitespace-pre-wrap break-words');
       appendReviewCell(row, formatReviewDate(review.created_at), 'whitespace-nowrap');
       appendReviewCell(

@@ -1413,6 +1413,27 @@ function createMatchmakingService(repository, {
           }
           const slots = await repository.getBookingSlots(connection, booking.id);
           const football = slots[0]?.sport_type === 'FOOTBALL_MINI';
+          if (!football && matchRequest.format && input.format !== matchRequest.format) {
+            throw createMatchmakingError(400, 'MATCH_FORMAT_MISMATCH', 'Thể thức tham gia không khớp yêu cầu.');
+          }
+          if (!football
+              && matchRequest.format === 'SINGLES'
+              && input.participantKind !== 'INDIVIDUAL') {
+            throw createMatchmakingError(
+              400,
+              'MATCH_PARTICIPANT_KIND_MISMATCH',
+              'Thể thức đơn chỉ chấp nhận người tham gia cá nhân.'
+            );
+          }
+          if (!football
+              && matchRequest.format === 'DOUBLES'
+              && input.participantKind !== 'TEAM_REP') {
+            throw createMatchmakingError(
+              400,
+              'MATCH_PARTICIPANT_KIND_MISMATCH',
+              'Thể thức đôi chỉ chấp nhận người đại diện cho cặp.'
+            );
+          }
           if (football) {
             if (input.participantKind !== 'TEAM_REP') {
               throw createMatchmakingError(
@@ -1460,9 +1481,6 @@ function createMatchmakingService(repository, {
                 teamMismatch
               );
             }
-          }
-          if (!football && matchRequest.format && input.format !== matchRequest.format) {
-            throw createMatchmakingError(400, 'MATCH_FORMAT_MISMATCH', 'Thể thức tham gia không khớp yêu cầu.');
           }
           if (!football && !Boolean(Number(matchRequest.relaxed))
               && matchRequest.search_mode === 'CRITERIA' && matchRequest.gender_criterion

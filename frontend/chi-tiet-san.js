@@ -82,7 +82,6 @@
     reviewPageLabel: document.getElementById('reviewPageLabel'),
     courtContainer: document.getElementById('courtPickerContainer'),
     courtPicker: document.getElementById('courtPicker'),
-    modeContainer: document.getElementById('gameModeContainer'),
     dateOptions: document.getElementById('slotDateOptions'),
     slotLoading: document.getElementById('slotLoadingState'),
     inactiveBanner: document.getElementById('facilityInactiveBanner'),
@@ -345,11 +344,14 @@
     const total = summary.totalReviews;
     const rating = summary.averageRating;
     const hasRating = total > 0;
+    const formattedRating = hasRating
+      ? window.SportBookingFormat.formatFacilityRating(rating)
+      : null;
     elements.ratingBadge.hidden = !hasRating;
-    elements.ratingSummary.textContent = hasRating ? `${rating.toFixed(1)}/5` : '';
+    elements.ratingSummary.textContent = formattedRating ? `${formattedRating}/5` : '';
     elements.reviewBadge.hidden = !hasRating;
     elements.reviewScoreCard.hidden = !hasRating;
-    elements.reviewScore.textContent = hasRating ? `${rating.toFixed(1)}/5` : '';
+    elements.reviewScore.textContent = formattedRating ? `${formattedRating}/5` : '';
     elements.reviewTotalCount.textContent = hasRating ? `${total} lượt đánh giá` : '';
   }
 
@@ -504,8 +506,6 @@
       elements.sportIcon,
       String(court.sport_type).toUpperCase() === 'FOOTBALL_MINI' ? 'sports_soccer' : 'sports'
     );
-    const hasMode = ['BADMINTON', 'PICKLEBALL'].includes(String(court.sport_type).toUpperCase());
-    elements.modeContainer.hidden = !hasMode;
     state.reviewPage = 1;
     loadCourtReviews(court.id, 1);
 

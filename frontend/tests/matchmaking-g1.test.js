@@ -162,3 +162,25 @@ test('football booking criteria uses team level descriptions and continuous numb
   assert.match(bookingPage, /football\s*\?\s*'Trình độ đội'/);
   assert.match(bookingPage, /criterion\.hidden\) return/);
 });
+
+test('match format is selected in matchmaking options for badminton and pickleball only', () => {
+  const html = source('dat-san.html');
+  const bookingPage = source('booking/booking-page.js');
+  const matchingOptionsIndex = html.indexOf('<div id="matchingOptions"');
+  const formatIndex = html.indexOf('id="matchFormatCriterion"');
+  const criteriaIndex = html.indexOf('<div class="flex flex-col gap-4" id="criteriaOptions">');
+
+  assert.ok(matchingOptionsIndex >= 0 && matchingOptionsIndex < formatIndex);
+  assert.ok(formatIndex < criteriaIndex);
+  assert.equal((html.match(/name="match_format"/g) || []).length, 2);
+  assert.match(html.slice(matchingOptionsIndex, formatIndex), /id="modeRandom"/);
+  assert.doesNotMatch(source('chi-tiet-san.html'), /gameModeContainer|id="gameMode"/);
+  assert.doesNotMatch(bookingPage, /append\(\{[^}]*format:\s*query\.get/);
+  assert.match(bookingPage, /formatCriterion\.hidden = !\['BADMINTON', 'PICKLEBALL'\]\.includes\(sport\)/);
+  assert.match(bookingPage, /preference\.format = document\.querySelector\('input\[name="match_format"\]:checked'\)/);
+  assert.match(bookingPage, /if \(\['BADMINTON', 'PICKLEBALL'\]\.includes\(String\(state\.court\?\.sport_type\)\.toUpperCase\(\)\)\)/);
+  assert.match(source('matchmaking/matchmaking-card.js'), /request\.format && !football/);
+  assert.match(source('matchmaking/join-confirmation.js'), /!football && request\.format/);
+  assert.match(source('matchmaking/match-result-page.js'), /format\.hidden = !supportsFormat \|\| !request\.format/);
+  assert.match(source('booking/booking-complete-page.js'), /matchRequest\.format && !football/);
+});

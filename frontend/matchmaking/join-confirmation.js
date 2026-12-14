@@ -9,7 +9,6 @@
   let error = null;
   let content = null;
   let confirmButton = null;
-  let participantKind = null;
   let teamSelection = null;
   let teamSkill = null;
   let teamGender = null;
@@ -137,12 +136,8 @@
 
     content.append(teamSelection, profile, message, payment);
 
-    const participantRow = makeElement('label', 'mt-4 block text-sm font-semibold text-slate-700');
-    participantRow.textContent = 'Tham gia với vai trò';
-    participantKind = makeElement('select', 'mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2');
-    participantKind.setAttribute('aria-label', 'Tham gia với vai trò');
-    participantRow.append(participantKind);
-    content.append(participantRow);
+    const participantRole = makeElement('p', 'mt-4 text-sm font-semibold text-slate-700');
+    content.append(participantRole);
 
     const reason = makeElement(
       'p',
@@ -190,6 +185,7 @@
       profile,
       message,
       contribution,
+      participantRole,
       reason,
       teamSelection
     };
@@ -249,16 +245,11 @@
     elements.venue.textContent = facilityName === courtName
       ? facilityName
       : `${facilityName} · ${courtName}`;
-    const participantOptions = football
-      ? [['TEAM_REP', 'Đại diện đội']]
-      : [['INDIVIDUAL', 'Cá nhân'], ['TEAM_REP', 'Đại diện đội']];
-    participantKind.replaceChildren();
-    for (const [value, label] of participantOptions) {
-      const option = makeElement('option', '', label);
-      option.value = value;
-      participantKind.append(option);
-    }
-    participantKind.value = football ? 'TEAM_REP' : 'INDIVIDUAL';
+    elements.participantRole.textContent = football
+      ? 'Bạn đại diện đội'
+      : request.format === 'DOUBLES'
+        ? 'Bạn đại diện cho cặp của mình (2 người)'
+        : 'Bạn tham gia cá nhân (1 đấu 1)';
     elements.teamSelection.hidden = !football || request.is_owner === true;
     elements.schedule.textContent = (request.slots || []).map((slot) =>
       `${formatServiceDate(slot.service_date)} · ${String(slot.starts_at || '').slice(0, 5)}–${String(slot.ends_at || '').slice(0, 5)}`
@@ -366,7 +357,9 @@
     try {
       const football = currentRequest.slots?.[0]?.sport_type === 'FOOTBALL_MINI';
       await window.SportBookingMatchmakingApi.joinRequest(requestId, {
-        participant_kind: participantKind.value,
+        participant_kind: football || currentRequest.format === 'DOUBLES'
+          ? 'TEAM_REP'
+          : 'INDIVIDUAL',
         ...(football ? {
           team_skill: teamSkill.value,
           team_gender: teamGender.value

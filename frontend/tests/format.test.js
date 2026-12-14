@@ -35,6 +35,9 @@ test('formats booking timestamps in Vietnam time', () => {
 
 test('formats facility ratings to at most one decimal and hides missing ratings', () => {
   assert.equal(formatFacilityRating('3.70000'), '3.7');
+  assert.equal(formatFacilityRating('4.5000'), '4.5');
+  assert.equal(formatFacilityRating('5.0000'), '5');
+  assert.equal(formatFacilityRating('4.56'), '4.6');
   assert.equal(formatFacilityRating('4.00000'), '4');
   assert.equal(formatFacilityRating(null), null);
   assert.equal(formatFacilityRating(''), null);
