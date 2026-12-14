@@ -9,14 +9,15 @@
   headerReady.then((user) => {
     if (!user) return;
 
-    const fullName = typeof user.fullName === 'string' ? user.fullName.trim() : '';
+    const userFullName = typeof user.fullName === 'string' ? user.fullName.trim() : '';
+    const fullName = userFullName || 'Chưa cập nhật';
     const phone = typeof user.phone === 'string' && user.phone.trim()
       ? user.phone.trim()
       : 'Chưa cập nhật';
     const email = typeof user.email === 'string' && user.email.trim()
       ? user.email.trim()
       : 'Chưa cập nhật';
-    const initial = Array.from(fullName)[0] || '';
+    const initial = userFullName ? Array.from(userFullName)[0] : '';
     const avatar = document.querySelector('[data-profile-summary-avatar]');
     const name = document.querySelector('[data-profile-summary-name]');
     const phoneText = document.querySelector('[data-profile-summary-phone]');

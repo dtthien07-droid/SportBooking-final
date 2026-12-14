@@ -1,6 +1,7 @@
 'use strict';
 
 (() => {
+  if (document.documentElement.dataset.legalReader === 'true') return;
   const supportHotline = window.SportBookingConstants?.SUPPORT_HOTLINE;
   if (!supportHotline) throw new Error('Thiếu cấu hình hotline hỗ trợ SportBooking.');
   const supportHotlineHref = `tel:${supportHotline.replace(/\D/g, '')}`;
@@ -29,11 +30,9 @@
       </div>
       <div class="flex flex-col md:items-end gap-1.5">
         <div class="flex flex-wrap items-center gap-3 text-xs text-on-surface-variant">
-          <span class="hover:text-primary transition-colors" aria-disabled="true" title="Sắp có">Hỗ trợ khách hàng · Sắp có</span>
+          <a class="hover:text-primary transition-colors" href="/dieu-khoan.html">Điều khoản sử dụng</a>
           <span>•</span>
-          <span class="hover:text-primary transition-colors" aria-disabled="true" title="Sắp có">Điều khoản sử dụng · Sắp có</span>
-          <span>•</span>
-          <span class="hover:text-primary transition-colors" aria-disabled="true" title="Sắp có">Chính sách bảo mật · Sắp có</span>
+          <a class="hover:text-primary transition-colors" href="/chinh-sach-bao-mat.html">Chính sách bảo mật</a>
         </div>
         <p class="text-xs text-on-surface-variant">© 2026 SportBooking Hà Nội. Tất cả các quyền được bảo lưu.</p>
       </div>

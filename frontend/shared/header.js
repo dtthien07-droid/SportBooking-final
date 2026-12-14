@@ -47,6 +47,8 @@
 
   const mount = document.querySelector('[data-shared-header]');
   if (!mount) return;
+  const isPublicHeader = mount.hasAttribute('data-public-header');
+  if (document.documentElement.dataset.legalReader === 'true') return;
 
   const element = (tag, className, text) => {
     const node = document.createElement(tag);
@@ -502,15 +504,25 @@
   });
 
   function render(user) {
-    const isAdmin = user.role === 'ADMIN';
-    const showNavigation = window.SportBookingHeaderState.shouldShowNavigation(user.role);
+    const isAdmin = user?.role === 'ADMIN';
+    const showNavigation = Boolean(user)
+      && window.SportBookingHeaderState.shouldShowNavigation(user.role);
     const header = element('header', 'sb-shared-header');
     const inner = element('div', 'sb-shared-header__inner');
     const brandGroup = element('div', 'sb-shared-header__brand-group');
     const brand = element('a', 'sb-shared-header__brand', 'SportBooking');
-    brand.href = isAdmin ? '/quan-tri-tong-quan.html' : '/trangchu-user.html';
+    brand.href = !user
+      ? '/dang-nhap.html'
+      : isAdmin ? '/quan-tri-tong-quan.html' : '/trangchu-user.html';
 
     brandGroup.append(brand);
+    if (!user) {
+      inner.append(brandGroup);
+      header.append(inner);
+      mount.replaceChildren(header);
+      return;
+    }
+
     if (showNavigation) {
       const menuButton = element('button', 'sb-shared-header__menu-button');
       menuButton.type = 'button';
@@ -716,6 +728,11 @@
       .then(async (response) => {
         if (await redirectIfAccountLocked(response)) return null;
         if (response.status === 401) {
+          if (isPublicHeader) {
+            window.SportBookingCurrentUser = null;
+            render(null);
+            return null;
+          }
           loginRedirect();
           return null;
         }

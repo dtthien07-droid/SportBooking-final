@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SportBooking - Điều khoản sử dụng</title>
+
+    <!-- Font chữ & Icon -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/shared/header.css">
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    colors: {
+                        "primary": "#006b2c",
+                        "on-primary": "#ffffff",
+                        "primary-container": "#00873a",
+                        "on-primary-container": "#f7fff2",
+                        "secondary": "#9d4300",
+                        "secondary-container": "#fd761a",
+                        "on-secondary": "#ffffff",
+                        "surface": "#f9f9ff",
+                        "on-surface": "#141b2b",
+                        "on-surface-variant": "#3e4a3d",
+                        "surface-container": "#e9edff",
+                        "surface-container-low": "#f1f3ff",
+                        "surface-container-high": "#e1e8fd",
+                        "surface-container-lowest": "#ffffff",
+                        "error": "#ba1a1a"
+                    },
+                    spacing: { "space-sm": "0.5rem", "space-md": "1rem", "space-lg": "1.5rem", "space-xl": "2rem", "margin": "1.25rem" }
+                }
+            }
+        };
+    </script>
+    <style>
+        @layer base { 
+            html, body { margin: 0; padding: 0; } 
+            body { overscroll-behavior: none; } 
+        }
+        ::-webkit-scrollbar { display: none; }
+        html[data-legal-reader="true"] [data-shared-header],
+        html[data-legal-reader="true"] [data-shared-footer],
+        html[data-legal-reader="true"] [data-legal-back] { display: none; }
+        html[data-legal-reader="true"] main { padding-top: 1rem; min-height: 0; }
+    </style>
+    <script>
+        if (new URLSearchParams(window.location.search).get('reader') === '1') {
+            document.documentElement.dataset.legalReader = 'true';
+        }
+    </script>
+</head>
+
+<body class="bg-surface font-['Be_Vietnam_Pro'] text-on-surface antialiased">
+
+    <div data-shared-header data-public-header></div>
+
+    <!-- NỘI DUNG CHÍNH -->
+    <main class="w-full pt-28 pb-16 min-h-screen bg-surface">
+        <div class="max-w-[1000px] mx-auto px-4 sm:px-6 lg:px-8">
+            <a data-legal-back href="/dang-nhap.html" class="inline-flex items-center gap-2 mb-6 text-primary font-semibold hover:underline">
+                <span aria-hidden="true">←</span> Quay lại
+            </a>
+            
+            <!-- TIÊU ĐỀ TRANG -->
+            <div class="bg-surface-container-lowest rounded-3xl p-6 sm:p-10 shadow-sm border border-gray-100 mb-8">
+                <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/10 text-primary text-xs font-bold mb-3">
+                    <span class="material-symbols-outlined text-[16px]">gavel</span>
+                    <span>Văn bản pháp lý nền tảng</span>
+                </div>
+                <h1 class="text-2xl sm:text-4xl font-bold text-on-surface tracking-tight mb-2">
+                    Điều khoản sử dụng dịch vụ SportBooking
+                </h1>
+                <p class="text-xs sm:text-sm text-on-surface-variant flex items-center gap-2">
+                    <span>Áp dụng từ: Tháng 10/2026</span>
+                    <span>•</span>
+                    <span>Khu vực: Thành phố Hà Nội</span>
+                </p>
+            </div>
+
+            <!-- CÁC ĐIỀU KHOẢN CHI TIẾT -->
+            <div class="bg-surface-container-lowest rounded-3xl p-6 sm:p-10 shadow-sm border border-gray-100 flex flex-col gap-8 text-sm sm:text-base leading-relaxed text-gray-700">
+                
+                <!-- Điều 1 -->
+                <section class="flex flex-col gap-2">
+                    <h2 class="text-lg sm:text-xl font-bold text-on-surface flex items-center gap-2">
+                        <span class="w-2 h-6 bg-primary rounded-full inline-block"></span>
+                        Điều 1. Chấp thuận Điều khoản
+                    </h2>
+                    <p>
+                        1. Bằng việc truy cập, tạo tài khoản, tra cứu cơ sở hoặc thực hiện bất kỳ giao dịch đặt sân nào trên website và ứng dụng của <strong>SportBooking Hà Nội</strong> (sau đây gọi tắt là "SportBooking"), người dùng ("Bạn" hoặc "Khách hàng") xác nhận đã đọc, hiểu và đồng ý chịu sự ràng buộc vô điều kiện bởi bản Điều khoản này.
+                    </p>
+                    <p>
+                        2. SportBooking có quyền cập nhật, chỉnh sửa nội dung điều khoản bất kỳ lúc nào để phù hợp với quy định pháp luật và hoạt động thực tế. Phiên bản điều chỉnh có hiệu lực ngay khi được đăng tải công khai trên hệ thống.
+                    </p>
+                </section>
+
+                <hr class="border-gray-100">
+
+                <!-- Điều 2 -->
+                <section class="flex flex-col gap-2">
+                    <h2 class="text-lg sm:text-xl font-bold text-on-surface flex items-center gap-2">
+                        <span class="w-2 h-6 bg-primary rounded-full inline-block"></span>
+                        Điều 2. Định nghĩa thuật ngữ
+                    </h2>
+                    <ul class="list-disc pl-5 space-y-1">
+                        <li><strong>Cụm sân / Cơ sở thể thao:</strong> Các sân bóng đá mini, cầu lông, pickleball, tennis liên kết trên hệ thống SportBooking.</li>
+                        <li><strong>Slot / Khung giờ:</strong> Khoảng thời gian cụ thể của một sân đấu mà khách hàng đăng ký sử dụng.</li>
+                        <li><strong>Khóa giữ chỗ (Slot-locking):</strong> Trạng thái giữ chỗ tạm thời trong 10 phút để người dùng thanh toán, ngăn ngừa tình trạng hai người cùng đặt một sân (double-booking).</li>
+                        <li><strong>Mã đặt sân (#SB-xxxxx):</strong> Mã định danh xác nhận giao dịch thành công giữa khách hàng và cụm sân.</li>
+                    </ul>
+                </section>
+
+                <hr class="border-gray-100">
+
+                <!-- Điều 3 -->
+                <section class="flex flex-col gap-2">
+                    <h2 class="text-lg sm:text-xl font-bold text-on-surface flex items-center gap-2">
+                        <span class="w-2 h-6 bg-primary rounded-full inline-block"></span>
+                        Điều 3. Tài khoản và Bảo mật
+                    </h2>
+                    <p>
+                        1. Khách hàng cam kết cung cấp thông tin liên hệ chính xác (Số điện thoại, Họ tên, Email). Người dùng tự chịu trách nhiệm bảo mật mật khẩu và các hoạt động thực hiện dưới tài khoản của mình.
+                    </p>
+                    <p>
+                        2. SportBooking có quyền đình chỉ hoặc hủy tài khoản nếu phát hiện hành vi gian lận thanh toán, giữ slot ảo nhiều lần hoặc vi phạm văn hóa giao lưu thể thao.
+                    </p>
+                </section>
+
+                <hr class="border-gray-100">
+
+                <!-- Điều 4 -->
+                <section class="flex flex-col gap-2">
+                    <h2 class="text-lg sm:text-xl font-bold text-on-surface flex items-center gap-2">
+                        <span class="w-2 h-6 bg-primary rounded-full inline-block"></span>
+                        Điều 4. Quy trình Đặt sân và Khóa giữ chỗ (10 phút)
+                    </h2>
+                    <p>
+                        1. Khi chọn khung giờ và bấm <strong>"Đặt sân ngay"</strong>, hệ thống sẽ tự động khóa giữ chỗ trong <strong>10 phút</strong> để khách hàng điền thông tin và thanh toán.
+                    </p>
+                    <p>
+                        2. Sau 10 phút nếu khách hàng chưa hoàn tất thanh toán, hệ thống sẽ tự động giải phóng slot sân để phục vụ người chơi khác.
+                    </p>
+                </section>
+
+                <hr class="border-gray-100">
+
+                <!-- Điều 5 -->
+                <section class="flex flex-col gap-2">
+                    <h2 class="text-lg sm:text-xl font-bold text-on-surface flex items-center gap-2">
+                        <span class="w-2 h-6 bg-primary rounded-full inline-block"></span>
+                        Điều 5. Chính sách Hủy sân và Hoàn tiền
+                    </h2>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 my-2">
+                        <div class="p-4 rounded-2xl bg-green-50 border border-green-100 flex flex-col gap-1">
+                            <span class="text-xs font-bold text-primary uppercase">Trước 24 giờ</span>
+                            <span class="text-lg font-bold text-primary">Hoàn 100%</span>
+                            <span class="text-xs text-gray-600">Hoàn toàn bộ tiền cọc về tài khoản nguồn.</span>
+                        </div>
+                        <div class="p-4 rounded-2xl bg-orange-50 border border-orange-100 flex flex-col gap-1">
+                            <span class="text-xs font-bold text-secondary uppercase">Từ 6 đến 24 giờ</span>
+                            <span class="text-lg font-bold text-secondary">Hoàn 50%</span>
+                            <span class="text-xs text-gray-600">50% còn lại bồi hoàn chi phí giữ chỗ cho cụm sân.</span>
+                        </div>
+                        <div class="p-4 rounded-2xl bg-red-50 border border-red-100 flex flex-col gap-1">
+                            <span class="text-xs font-bold text-error uppercase">Dưới 6 giờ / Vắng mặt</span>
+                            <span class="text-lg font-bold text-error">Không hoàn cọc</span>
+                            <span class="text-xs text-gray-600">Không áp dụng hoàn cọc đối với lịch hủy sát giờ.</span>
+                        </div>
+                    </div>
+                    <p class="text-xs sm:text-sm text-gray-500 italic">
+                        * Trường hợp thời tiết mưa bão (đối với sân ngoài trời) hoặc sự cố kỹ thuật từ phía nhà thi đấu: Khách hàng được quyền dời lịch chơi hoặc nhận hoàn tiền 100%.
+                    </p>
+                </section>
+
+                <hr class="border-gray-100">
+
+                <!-- Điều 6 -->
+                <section class="flex flex-col gap-2">
+                    <h2 class="text-lg sm:text-xl font-bold text-on-surface flex items-center gap-2">
+                        <span class="w-2 h-6 bg-primary rounded-full inline-block"></span>
+                        Điều 6. Giới hạn Trách nhiệm
+                    </h2>
+                    <p>
+                        1. Khách hàng tự chịu trách nhiệm về tình trạng sức khỏe cá nhân và rủi ro chấn thương khi vận động thể thao tại cụm sân.
+                    </p>
+                    <p>
+                        2. SportBooking không chịu trách nhiệm đối với tư trang, tài sản cá nhân bị mất mát hoặc hư hỏng tại cơ sở thi đấu.
+                    </p>
+                </section>
+
+                <hr class="border-gray-100">
+
+                <!-- Điều 7 -->
+                <section class="flex flex-col gap-2">
+                    <h2 class="text-lg sm:text-xl font-bold text-on-surface flex items-center gap-2">
+                        <span class="w-2 h-6 bg-primary rounded-full inline-block"></span>
+                        Điều 7. Thông tin Liên hệ
+                    </h2>
+                    <p>Mọi thắc mắc và khiếu nại về dịch vụ xin vui lòng liên hệ:</p>
+                    <div class="p-4 rounded-2xl bg-surface-container-low border border-gray-100 text-xs sm:text-sm flex flex-col gap-1.5">
+                        <p><strong>Đơn vị vận hành:</strong> SportBooking Hà Nội</p>
+                        <p><strong>Hotline hỗ trợ 24/7:</strong> <span class="text-secondary font-bold">1900 8899</span></p>
+                        <p><strong>Email tiếp nhận:</strong> support@sportbooking.vn</p>
+                        <p><strong>Trụ sở:</strong> Tầng 6, Tháp Thể Thao Đống Đa, TP. Hà Nội</p>
+                    </div>
+                </section>
+
+            </div>
+        </div>
+    </main>
+
+    <div data-shared-footer></div>
+
+    <script src="/shared/icons.js"></script>
+    <script src="/shared/header-state.js" defer></script>
+    <script src="/shared/header.js" defer></script>
+    <script src="/shared/support-constants.js" defer></script>
+    <script src="/shared/footer.js" defer></script>
+    <script src="/shared/legal-pages.js" defer></script>
+</body>
+</html>

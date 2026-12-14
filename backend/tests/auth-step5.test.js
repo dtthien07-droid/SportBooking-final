@@ -8,9 +8,16 @@ const {
   getBcryptRounds,
   hashPassword
 } = require('../src/auth/password.helper');
-const { createAuthService } = require('../src/auth/auth.service');
+const { createAuthService: createAuthServiceImpl } = require('../src/auth/auth.service');
 const createUserRepository = require('../src/auth/repositories/user.repository');
 const { seedAdmin } = require('../../infra/database/seed-admin');
+
+function createAuthService(options) {
+  return createAuthServiceImpl({
+    emailDomainValidator: async () => true,
+    ...options
+  });
+}
 
 function randomPassword() {
   return crypto.randomBytes(24).toString('base64url');
@@ -109,6 +116,9 @@ test('registration stores a bcrypt hash and returns only a public user', async (
     email: ' USER@example.test ',
     phone: '+84 90 1234 567',
     password,
+    gender: 'FEMALE',
+    favorite_sport: 'soccer',
+    skill_level: 'ADVANCED',
     termsAccepted: true,
     role: 'ADMIN'
   });
@@ -116,10 +126,38 @@ test('registration stores a bcrypt hash and returns only a public user', async (
   assert.equal(user.id, 2);
   assert.equal(user.email, 'user@example.test');
   assert.equal(user.phone, '+84901234567');
+  assert.equal(user.gender, 'FEMALE');
+  assert.equal(user.skillLevel, 'GOOD');
+  assert.equal(user.favoriteSport, 'soccer');
   assert.equal(user.role, 'USER');
   assert.equal(Object.hasOwn(user, 'password_hash'), false);
   assert.equal(repository.state.created[0].passwordHash, `fake-hash:${password.length}`);
   assert.notEqual(repository.state.created[0].passwordHash, password);
+  assert.equal(repository.state.created[0].gender, 'FEMALE');
+  assert.equal(repository.state.created[0].skillLevel, 'GOOD');
+  assert.equal(repository.state.created[0].favoriteSport, 'soccer');
+});
+
+test('registration rejects a DNS-confirmed nonexistent email domain', async () => {
+  const password = randomPassword();
+  const repository = makeRepository(null);
+  const service = createAuthService({
+    userRepository: repository,
+    passwords: fakePasswords(password),
+    emailDomainValidator: async () => false
+  });
+
+  await assert.rejects(
+    service.register({
+      fullName: 'Test User',
+      email: 'user@missing.example',
+      phone: '+84901234567',
+      password,
+      termsAccepted: true
+    }),
+    { status: 400 }
+  );
+  assert.equal(repository.state.created.length, 0);
 });
 
 test('registration rejects invalid input, duplicate records, and concurrent duplicate inserts', async () => {

@@ -296,8 +296,8 @@ test('admin page uses safe text rendering, local SVG icons, and the required con
   assert.match(pageScript, /elements\.exportButton\.addEventListener\('click', downloadBookingsExport\)/);
   assert.match(pageScript, /state\.buildExportFilters\(filterState\)/);
   assert.match(pageScript, /showNotice\(error\.message \|\| 'Không thể xuất dữ liệu đơn đặt sân\.', 'error'\)/);
-  assert.match(headerScript, /const isAdmin = user\.role === 'ADMIN'/);
-  assert.match(headerScript, /const showNavigation = window\.SportBookingHeaderState\.shouldShowNavigation\(user\.role\)/);
+  assert.match(headerScript, /const isAdmin = user\?\.role === 'ADMIN'/);
+  assert.match(headerScript, /const showNavigation = Boolean\(user\)[\s\S]*shouldShowNavigation\(user\.role\)/);
   assert.match(headerScript, /if \(showNavigation\) \{/);
   assert.match(headerScript, /if \(!isAdmin\) startNotificationPolling\(header\)/);
   assert.match(headerScript, /sb-shared-header__admin-role', 'Quản trị viên'/);

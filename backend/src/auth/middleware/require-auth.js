@@ -50,6 +50,7 @@ function createRequireAuth({ sessionRepository, cookieName, secureCookie = false
         phone: session.phone,
         gender: session.gender,
         skillLevel: session.skill_level,
+        favoriteSport: session.favorite_sport,
         role: session.role
       }
     };

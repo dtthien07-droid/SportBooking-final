@@ -115,6 +115,7 @@
                     <svg class="profile-field__icon" data-sb-icon="badge"></svg>
                     <input class="sb-field-input profile-input focus:outline-none focus:ring-2 focus:ring-primary transition-all"
                       id="profile-full-name" name="fullName" type="text" autocomplete="name" maxlength="120" required
+                      placeholder="Chưa cập nhật"
                       aria-describedby="profile-full-name-error">
                   </div>
                   <p class="sb-field-error profile-field-error" id="profile-full-name-error"
@@ -156,11 +157,29 @@
                 </div>
 
                 <div class="profile-field">
+                  <label class="profile-field__label font-label-md" for="profile-sport">Môn thể thao</label>
+                  <div class="profile-field__control">
+                    <svg class="profile-field__icon" data-sb-icon="sports"></svg>
+                    <select class="sb-field-input profile-input profile-select focus:outline-none focus:ring-2 focus:ring-primary transition-all"
+                      id="profile-sport" name="favoriteSport" aria-describedby="profile-sport-error">
+                      <option value="">Chưa cập nhật</option>
+                      <option value="badminton">Cầu lông</option>
+                      <option value="soccer">Bóng đá mini</option>
+                      <option value="pickleball">Pickleball</option>
+                    </select>
+                    <svg class="profile-field__chevron" data-sb-icon="expand_more"></svg>
+                  </div>
+                  <p class="sb-field-error profile-field-error" id="profile-sport-error"
+                    data-field-error="favoriteSport"></p>
+                </div>
+
+                <div class="profile-field">
                   <label class="profile-field__label font-label-md" for="profile-phone">Số điện thoại</label>
                   <div class="profile-field__control">
                     <svg class="profile-field__icon" data-sb-icon="phone"></svg>
                     <input class="sb-field-input profile-input focus:outline-none focus:ring-2 focus:ring-primary transition-all"
                       id="profile-phone" name="phone" type="tel" autocomplete="tel" maxlength="20" required
+                      placeholder="Chưa cập nhật"
                       aria-describedby="profile-phone-error">
                   </div>
                   <p class="sb-field-error profile-field-error" id="profile-phone-error"

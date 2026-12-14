@@ -8,7 +8,7 @@ function createUserRepository(pool) {
   return {
     async findByEmail(email) {
       const [rows] = await pool.execute(
-        `SELECT id, full_name, email, password_hash, phone, gender, skill_level,
+        `SELECT id, full_name, email, password_hash, phone, gender, skill_level, favorite_sport,
                 role, account_status, failed_login_count, login_locked_until,
                 terms_accepted_at, created_at, updated_at
          FROM users
@@ -32,7 +32,7 @@ function createUserRepository(pool) {
 
     async findById(id) {
       const [rows] = await pool.execute(
-        `SELECT id, full_name, email, password_hash, phone, gender, skill_level,
+        `SELECT id, full_name, email, password_hash, phone, gender, skill_level, favorite_sport,
                 role, account_status, failed_login_count, login_locked_until,
                 terms_accepted_at, created_at, updated_at
          FROM users
@@ -43,12 +43,22 @@ function createUserRepository(pool) {
       return rows[0] || null;
     },
 
-    async createUser({ fullName, email, passwordHash, phone = null, termsAcceptedAt }) {
+    async createUser({
+      fullName,
+      email,
+      passwordHash,
+      phone = null,
+      gender = null,
+      skillLevel = null,
+      favoriteSport = null,
+      termsAcceptedAt
+    }) {
       const [result] = await pool.execute(
         `INSERT INTO users
-           (full_name, email, password_hash, phone, terms_accepted_at, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))`,
-        [fullName, email, passwordHash, phone, termsAcceptedAt]
+           (full_name, email, password_hash, phone, gender, skill_level, favorite_sport,
+            terms_accepted_at, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))`,
+        [fullName, email, passwordHash, phone, gender, skillLevel, favoriteSport, termsAcceptedAt]
       );
       return result.insertId;
     },
@@ -89,13 +99,14 @@ function createUserRepository(pool) {
       return result.affectedRows;
     },
 
-    async updateProfile(id, { fullName, phone, gender, skillLevel }) {
+    async updateProfile(id, { fullName, phone, gender, skillLevel, favoriteSport }) {
       const [result] = await pool.execute(
         `UPDATE users
          SET full_name = IF(?, ?, full_name),
              phone = IF(?, ?, phone),
              gender = IF(?, ?, gender),
              skill_level = IF(?, ?, skill_level),
+             favorite_sport = IF(?, ?, favorite_sport),
              updated_at = UTC_TIMESTAMP(3)
          WHERE id = ?`,
         [
@@ -103,6 +114,7 @@ function createUserRepository(pool) {
           phone !== undefined, phone === undefined ? null : phone,
           gender !== undefined, gender === undefined ? null : gender,
           skillLevel !== undefined, skillLevel === undefined ? null : skillLevel,
+          favoriteSport !== undefined, favoriteSport === undefined ? null : favoriteSport,
           id
         ]
       );

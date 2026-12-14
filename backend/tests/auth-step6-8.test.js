@@ -31,15 +31,25 @@ function createMemoryPool() {
         return [user ? [{ ...user }] : []];
       }
       if (statement.startsWith('INSERT INTO users')) {
-        const [fullName, email, passwordHash, phone, termsAcceptedAt] = params;
+        const [
+          fullName,
+          email,
+          passwordHash,
+          phone,
+          gender,
+          skillLevel,
+          favoriteSport,
+          termsAcceptedAt
+        ] = params;
         const user = {
           id: nextUserId++,
           full_name: fullName,
           email,
           password_hash: passwordHash,
           phone,
-          gender: null,
-          skill_level: null,
+          gender,
+          skill_level: skillLevel,
+          favorite_sport: favoriteSport,
           role: 'USER',
           account_status: 'ACTIVE',
           failed_login_count: 0,
@@ -58,7 +68,10 @@ function createMemoryPool() {
         return [{ affectedRows: user ? 1 : 0 }];
       }
       if (statement.startsWith('UPDATE users SET full_name = IF')) {
-        const [hasName, fullName, hasPhone, phone, hasGender, gender, hasSkill, skillLevel, id] = params;
+        const [
+          hasName, fullName, hasPhone, phone, hasGender, gender,
+          hasSkill, skillLevel, hasFavoriteSport, favoriteSport, id
+        ] = params;
         const user = state.users.find((item) => item.id === id);
         let changed = false;
         if (user) {
@@ -76,6 +89,10 @@ function createMemoryPool() {
           }
           if (hasSkill && user.skill_level !== skillLevel) {
             user.skill_level = skillLevel;
+            changed = true;
+          }
+          if (hasFavoriteSport && user.favorite_sport !== favoriteSport) {
+            user.favorite_sport = favoriteSport;
             changed = true;
           }
         }
@@ -115,6 +132,7 @@ function createMemoryPool() {
           phone: user.phone,
           gender: user.gender,
           skill_level: user.skill_level,
+          favorite_sport: user.favorite_sport,
           role: user.role,
           account_status: user.account_status
         }] : []];
@@ -150,7 +168,8 @@ test('auth routes, eight-hour hashed sessions, profile changes, password changes
   const pool = createMemoryPool();
   const app = createApp({
     pool,
-    env: { SESSION_COOKIE_NAME: 'sportbooking_session', COOKIE_SECURE: 'true' }
+    env: { SESSION_COOKIE_NAME: 'sportbooking_session', COOKIE_SECURE: 'true' },
+    emailDomainValidator: async () => true
   });
   const password = randomPassword();
   const newPassword = randomPassword();
@@ -182,6 +201,9 @@ test('auth routes, eight-hour hashed sessions, profile changes, password changes
         fullName: 'Test User',
         email: 'user@example.test',
         phone: '+84901234567',
+        gender: 'FEMALE',
+        favorite_sport: 'soccer',
+        skill_level: 'ADVANCED',
         password,
         termsAccepted: true,
         role: 'ADMIN'
@@ -190,6 +212,9 @@ test('auth routes, eight-hour hashed sessions, profile changes, password changes
     assert.equal(registration.status, 201);
     const registeredBody = await registration.json();
     assert.equal(registeredBody.user.role, 'USER');
+    assert.equal(registeredBody.user.gender, 'FEMALE');
+    assert.equal(registeredBody.user.favoriteSport, 'soccer');
+    assert.equal(registeredBody.user.skillLevel, 'GOOD');
     assert.equal(Object.hasOwn(registeredBody.user, 'password_hash'), false);
 
     const login = await fetch(`${baseUrl}/api/v1/auth/login`, {
@@ -216,7 +241,15 @@ test('auth routes, eight-hour hashed sessions, profile changes, password changes
       headers: { cookie }
     });
     assert.equal(me.status, 200);
-    assert.equal((await me.json()).user.id, registeredBody.user.id);
+    const authUser = (await me.json()).user;
+    assert.equal(authUser.id, registeredBody.user.id);
+    assert.equal(authUser.favoriteSport, 'soccer');
+
+    const initialProfile = await fetch(`${baseUrl}/api/v1/users/me`, {
+      headers: { cookie }
+    });
+    assert.equal(initialProfile.status, 200);
+    assert.equal((await initialProfile.json()).user.favoriteSport, 'soccer');
 
     const forbiddenProfileChange = await fetch(`${baseUrl}/api/v1/users/me`, {
       method: 'PATCH',
@@ -228,12 +261,17 @@ test('auth routes, eight-hour hashed sessions, profile changes, password changes
     const profileChange = await fetch(`${baseUrl}/api/v1/users/me`, {
       method: 'PATCH',
       headers: { 'content-type': 'application/json', cookie },
-      body: JSON.stringify({ fullName: ' Updated User ', gender: 'OTHER' })
+      body: JSON.stringify({
+        fullName: ' Updated User ',
+        gender: 'OTHER',
+        favoriteSport: 'badminton'
+      })
     });
     assert.equal(profileChange.status, 200);
     const profile = await profileChange.json();
     assert.equal(profile.user.fullName, 'Updated User');
     assert.equal(profile.user.gender, 'OTHER');
+    assert.equal(profile.user.favoriteSport, 'badminton');
 
     const unchangedProfile = await fetch(`${baseUrl}/api/v1/users/me`, {
       method: 'PATCH',

@@ -1,9 +1,13 @@
 'use strict';
 
 const passwordHelper = require('./password.helper');
+const { createEmailDomainValidator } = require('./email-domain.validator');
 
 const TERMS_TEXT = 'Tôi đồng ý sử dụng SportBooking đúng mục đích đặt sân, cung cấp thông tin chính xác, và tuân thủ nội quy, chính sách hủy của từng cơ sở.';
 const MAX_PASSWORD_BYTES = 72;
+const GENDERS = new Set(['MALE', 'FEMALE', 'OTHER']);
+const SKILL_LEVELS = new Set(['BEGINNER', 'INTERMEDIATE', 'GOOD']);
+const FAVORITE_SPORTS = new Set(['badminton', 'soccer', 'pickleball']);
 
 function createAuthError(status, code, message) {
   const error = new Error(message);
@@ -66,6 +70,7 @@ function toPublicUser(user) {
     phone: user.phone,
     gender: user.gender,
     skillLevel: user.skill_level,
+    favoriteSport: user.favorite_sport || null,
     role: user.role
   };
 }
@@ -77,7 +82,8 @@ function isDuplicateEntry(error) {
 function createAuthService({
   userRepository,
   passwords = passwordHelper,
-  now = () => Date.now()
+  now = () => Date.now(),
+  emailDomainValidator = createEmailDomainValidator()
 }) {
   if (!userRepository
       || typeof userRepository.findByEmail !== 'function'
@@ -93,6 +99,9 @@ function createAuthService({
       || typeof passwords.comparePassword !== 'function') {
     throw new TypeError('A compatible password helper is required.');
   }
+  if (typeof emailDomainValidator !== 'function') {
+    throw new TypeError('An email domain validator is required.');
+  }
 
   async function register(input) {
     if (!input || typeof input !== 'object' || Array.isArray(input)) {
@@ -103,6 +112,15 @@ function createAuthService({
     const email = normalizeEmail(input.email);
     const phone = normalizePhone(input.phone);
     const password = input.password;
+    const gender = input.gender === undefined ? null : input.gender;
+    const rawSkillLevel = input.skill_level === undefined
+      ? input.skillLevel
+      : input.skill_level;
+    const skillLevel = rawSkillLevel === 'ADVANCED' ? 'GOOD' : (rawSkillLevel || null);
+    const rawFavoriteSport = input.favorite_sport === undefined
+      ? input.favoriteSport
+      : input.favorite_sport;
+    const favoriteSport = rawFavoriteSport || null;
 
     if (!fullName || fullName.length > 120) {
       throw badRequest('Full name is required and must be at most 120 characters.');
@@ -113,6 +131,15 @@ function createAuthService({
     if (!phone) {
       throw badRequest('A valid phone number is required.');
     }
+    if (gender !== null && !GENDERS.has(gender)) {
+      throw badRequest('Gender is invalid.');
+    }
+    if (skillLevel !== null && !SKILL_LEVELS.has(skillLevel)) {
+      throw badRequest('Skill level is invalid.');
+    }
+    if (favoriteSport !== null && !FAVORITE_SPORTS.has(favoriteSport)) {
+      throw badRequest('Favorite sport is invalid.');
+    }
     if (typeof password !== 'string'
         || password.length < 8
         || Buffer.byteLength(password, 'utf8') > MAX_PASSWORD_BYTES) {
@@ -120,6 +147,9 @@ function createAuthService({
     }
     if (input.termsAccepted !== true) {
       throw badRequest('Registration terms must be accepted.');
+    }
+    if (!await emailDomainValidator(email)) {
+      throw badRequest('Email domain does not exist.');
     }
 
     if (await userRepository.findByEmail(email) || await userRepository.findByPhone(phone)) {
@@ -134,6 +164,9 @@ function createAuthService({
         email,
         passwordHash,
         phone,
+        gender,
+        skillLevel,
+        favoriteSport,
         termsAcceptedAt: new Date(now())
       });
     } catch (error) {
@@ -148,8 +181,9 @@ function createAuthService({
       fullName,
       email,
       phone,
-      gender: null,
-      skillLevel: null,
+      gender,
+      skillLevel,
+      favoriteSport,
       role: 'USER'
     };
   }

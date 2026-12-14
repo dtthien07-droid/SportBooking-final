@@ -69,7 +69,12 @@ function databaseErrorContext(request) {
   };
 }
 
-function createApp({ pool, env = process.env, logger = console } = {}) {
+function createApp({
+  pool,
+  env = process.env,
+  logger = console,
+  emailDomainValidator
+} = {}) {
   if (!pool || typeof pool.execute !== 'function') {
     throw new TypeError('A MySQL-compatible pool is required.');
   }
@@ -85,7 +90,12 @@ function createApp({ pool, env = process.env, logger = console } = {}) {
     logger,
     env
   });
-  const authService = createAuthService({ userRepository });
+  const testEmailDomainValidator = async () => true;
+  const authService = createAuthService({
+    userRepository,
+    emailDomainValidator: emailDomainValidator
+      || (process.env.APP_ENV === 'test' ? testEmailDomainValidator : undefined)
+  });
   const profileService = createProfileService({ userRepository, passwords: passwordHelper });
   const facilitiesService = createFacilitiesService(facilitiesRepository, {
     matchmakingService

@@ -91,12 +91,16 @@
     return Object.fromEntries(new FormData(form).entries());
   }
 
+  function normalizeEmail(value) {
+    return typeof value === 'string' ? value.trim().toLowerCase() : '';
+  }
+
   function setErrors(form, errors) {
     Object.entries(errors).forEach(([name, message]) => setFieldError(form, name, message));
   }
 
   function validateEmail(value) {
-    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim()) && value.length <= 254;
+    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value) && value.length <= 254;
   }
 
   function validatePhone(value) {
@@ -153,6 +157,9 @@
       if (message.includes('full name')) errors.fullName = 'Vui lòng nhập họ tên hợp lệ.';
       if (message.includes('email')) errors.email = 'Vui lòng kiểm tra địa chỉ email.';
       if (message.includes('phone')) errors.phone = 'Vui lòng kiểm tra số điện thoại.';
+      if (message.includes('gender')) errors.gender = 'Vui lòng chọn giới tính hợp lệ.';
+      if (message.includes('favorite sport')) errors.favorite_sport = 'Vui lòng chọn môn thể thao hợp lệ.';
+      if (message.includes('skill level')) errors.skill_level = 'Vui lòng chọn trình độ hợp lệ.';
       if (message.includes('password')) errors.password = 'Mật khẩu cần có ít nhất 8 ký tự.';
       if (message.includes('terms')) errors.termsAccepted = 'Bạn cần đồng ý với điều khoản để đăng ký.';
       if (Object.keys(errors).length === 0) {
@@ -177,7 +184,7 @@
       if (message.includes('full name')) errors.fullName = 'Vui lòng nhập họ tên hợp lệ.';
       if (message.includes('phone')) errors.phone = 'Vui lòng nhập số điện thoại hợp lệ.';
       if (message.includes('gender')) errors.gender = 'Vui lòng chọn giới tính hợp lệ.';
-      if (message.includes('sport')) errors.favorite_sport = 'Vui lòng chọn môn thể thao hợp lệ.';
+      if (message.includes('sport')) errors.favoriteSport = 'Vui lòng chọn môn thể thao hợp lệ.';
       if (message.includes('skill')) errors.skill_level = 'Vui lòng chọn trình độ hợp lệ.';
       if (form.dataset.form === 'password' && message.includes('password')) {
         errors.newPassword = 'Mật khẩu mới cần có ít nhất 8 ký tự và tối đa 72 byte UTF-8.';
@@ -240,6 +247,8 @@
       clearNotice();
       clearFieldErrors(form);
       const values = formValues(form);
+      values.email = normalizeEmail(values.email);
+      form.elements.email.value = values.email;
       const errors = {};
       if (!validateEmail(values.email || '')) errors.email = 'Vui lòng nhập email hợp lệ.';
       if (!values.password) errors.password = 'Vui lòng nhập mật khẩu.';
@@ -254,7 +263,7 @@
       try {
         const result = await request(API.login, {
           method: 'POST',
-          body: JSON.stringify({ email: values.email.trim(), password: values.password })
+          body: JSON.stringify({ email: values.email, password: values.password })
         });
         if (!result || !result.user) {
           throw new Error('Đăng nhập thành công nhưng máy chủ không trả thông tin tài khoản.');
@@ -271,13 +280,20 @@
 
   function bindRegister() {
     const form = document.querySelector('[data-form="register"]');
+    const registrationDraft = window.SportBookingRegistrationDraft?.init(form);
     bindRegistrationChoices(form);
-    bindLegalReadGate(form);
+    if (!window.SportBookingLegalConsent
+        || typeof window.SportBookingLegalConsent.init !== 'function') {
+      throw new Error('Không thể tải hộp thoại đọc điều khoản.');
+    }
+    window.SportBookingLegalConsent.init(document);
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
       clearNotice();
       clearFieldErrors(form);
       const values = formValues(form);
+      values.email = normalizeEmail(values.email);
+      form.elements.email.value = values.email;
       const errors = validateRegister(values);
       if (Object.keys(errors).length) {
         setErrors(form, errors);
@@ -292,7 +308,7 @@
           method: 'POST',
           body: JSON.stringify({
             fullName: values.fullName.trim(),
-            email: values.email.trim(),
+            email: values.email,
             phone: values.phone.trim(),
             password: values.password,
             gender: values.gender,
@@ -301,6 +317,7 @@
             termsAccepted: values.termsAccepted === 'on'
           })
         });
+        registrationDraft?.clear();
         window.location.assign('/dang-nhap.html?registered=1');
       } catch (error) {
         setRegisterErrors(form, error);
@@ -393,43 +410,6 @@
     });
   }
 
-  function bindLegalReadGate(form) {
-    const checkbox = form.querySelector('input[name="termsAccepted"][disabled]');
-    if (!checkbox) return;
-
-    const documents = Array.from(form.querySelectorAll('.sb-legal-document'));
-    if (documents.length !== 2) {
-      throw new Error('Registration must provide both legal documents before enabling consent.');
-    }
-
-    const openedDocuments = new Set();
-    const readDocuments = new Set();
-    const updateCheckbox = () => {
-      checkbox.disabled = documents.some((document) => (
-        !openedDocuments.has(document.id) || !readDocuments.has(document.id)
-      ));
-    };
-
-    documents.forEach((document) => {
-      const content = document.querySelector('.sb-legal-content');
-      if (!content) {
-        throw new Error(`Legal document ${document.id} is missing its scrollable content.`);
-      }
-
-      const recordReading = () => {
-        if (!document.open) return;
-        openedDocuments.add(document.id);
-        if (content.scrollTop + content.clientHeight >= content.scrollHeight - 1) {
-          readDocuments.add(document.id);
-        }
-        updateCheckbox();
-      };
-
-      document.addEventListener('toggle', recordReading);
-      content.addEventListener('scroll', recordReading);
-    });
-  }
-
   function renderProfile(user) {
     const form = document.querySelector('[data-form="profile"]');
     form.elements.fullName.value = user.fullName || '';
@@ -437,6 +417,7 @@
     form.elements.phone.value = user.phone || '';
     form.elements.gender.value = user.gender || '';
     form.elements.skillLevel.value = user.skillLevel || '';
+    form.elements.favoriteSport.value = user.favoriteSport || '';
     const roleLabel = user.role === 'ADMIN' ? 'Quản trị viên' : 'Người dùng';
     document.querySelector('[data-profile-role]').textContent = `Vai trò: ${roleLabel}`;
     document.querySelector('[data-profile-loading]').hidden = true;
@@ -496,7 +477,8 @@
             fullName: values.fullName.trim(),
             phone: values.phone.trim(),
             gender: values.gender || null,
-            skillLevel: values.skillLevel || null
+            skillLevel: values.skillLevel || null,
+            favoriteSport: values.favoriteSport || null
           })
         });
         if (!result || !result.user) throw new Error('Máy chủ chưa trả hồ sơ đã cập nhật.');

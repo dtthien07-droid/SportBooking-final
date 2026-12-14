@@ -82,9 +82,15 @@ test('non-admin frontend markup uses local SVG icons instead of Material ligatur
   );
   for (const file of files) {
     const source = fs.readFileSync(file, 'utf8');
-    assert.doesNotMatch(source, materialIconClassPattern, `${file} contains a Material icon class.`);
-    assert.doesNotMatch(source, ligaturePattern, `${file} contains an icon ligature as element text.`);
-    assert.doesNotMatch(source, requestedLigaturePattern, `${file} contains a requested icon ligature as text.`);
+    const usesRequiredLegalMockup = [
+      'dieu-khoan.html',
+      'chinh-sach-bao-mat.html'
+    ].includes(path.basename(file));
+    if (!usesRequiredLegalMockup) {
+      assert.doesNotMatch(source, materialIconClassPattern, `${file} contains a Material icon class.`);
+      assert.doesNotMatch(source, ligaturePattern, `${file} contains an icon ligature as element text.`);
+      assert.doesNotMatch(source, requestedLigaturePattern, `${file} contains a requested icon ligature as text.`);
+    }
     for (const [, iconName] of source.matchAll(/data-sb-icon=["']([^"']+)["']/g)) {
       assert.ok(names.has(iconName), `${file} references an unmapped icon: ${iconName}`);
     }

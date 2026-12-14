@@ -1,3 +1,16 @@
+# 2026-12-14 — Hoàn thiện N1–N4 đăng ký và hồ sơ
+- Thay nội dung hai trang pháp lý theo mockup, chỉ thêm disclosure SĐT/email A/B sau `MATCHED`; form dùng dialog iframe đọc trực tiếp các trang và giữ gate tới khi cuộn hết cả hai.
+- Đăng ký lưu giới tính, môn và trình độ; `ADVANCED` được ánh xạ thành `GOOD`. Hồ sơ API/trang trả và cập nhật các trường; tài khoản cũ chưa có dữ liệu tiếp tục để trống.
+- Chuẩn hóa email ở frontend/backend; xác thực tên miền bằng DNS Node, từ chối NXDOMAIN và cho qua lỗi mạng/time-out. Không gửi email xác nhận.
+- Migration duy nhất `users.favorite_sport VARCHAR(32) NULL` đã chạy và kiểm tra lặp trên `sportbooking_test`; hướng dẫn Render/TiDB và lệnh `sportbooking_dev` chỉ được ghi, không chạy.
+- `npm test` backend: 202/202; `npm test -- --frontend`: 365/365. Giao diện chưa xem trong trình duyệt.
+
+# 2026-12-14 — Trang Điều khoản và Chính sách bảo mật (Module 1)
+- Tạo hai trang pháp lý tiếng Việt, công khai không cần đăng nhập; thay placeholder footer bằng liên kết và thêm liên kết đầy đủ ở cả hai form đăng ký.
+- Rút gọn nội dung nhúng trong form nhưng giữ nguyên cấu trúc `.sb-legal-document` và consent gate; mô tả đúng việc SĐT/email chỉ hiển thị cho A/B khi trạng thái ghép là `MATCHED`, tránh cam kết chưa xác minh.
+- Frontend tests: `npm test -- --frontend` đạt 360/360; backend tests: `npm test` đạt 194/194.
+- Module 1 còn chờ smoke test thủ công bước 11 và xác nhận hồ sơ với API thật. Quên mật khẩu vẫn là tùy chọn ở Module 14.
+
 # 2026-12-14 — Xác nhận local các tiêu chí Module 4 còn lại
 - Người dùng xác nhận kiểm tra trên local các tiêu chí 4.1 (chọn khung liền kề), 4.2 (khóa giờ đã qua/gần giờ bắt đầu), 4.3 (màn hình xác nhận), 4.7 (gồm tài khoản khác thấy khung giờ đang giữ) và 4.8 đều đạt.
 - Roadmap cập nhật các mục 4.1, 4.2, 4.3 và 4.7 sang **Hoàn thành (local)**; Module 4 và mục 4.8 giữ trạng thái **Hoàn thành (local)**.

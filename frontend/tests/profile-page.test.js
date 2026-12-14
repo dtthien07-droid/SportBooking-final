@@ -70,16 +70,21 @@ function createForm(names, formName) {
   return { form, fields, errors, button };
 }
 
-function createProfileHarness(fetchResponse) {
+function createProfileHarness(fetchResponse, userOverrides = {}) {
   const user = {
     fullName: 'Hồ sơ kiểm tra',
     email: 'kiemtra@example.test',
     phone: '0987654321',
     gender: 'FEMALE',
     skillLevel: 'INTERMEDIATE',
-    role: 'USER'
+    favoriteSport: 'soccer',
+    role: 'USER',
+    ...userOverrides
   };
-  const profile = createForm(['fullName', 'email', 'phone', 'gender', 'skillLevel'], 'profile');
+  const profile = createForm(
+    ['fullName', 'email', 'phone', 'gender', 'skillLevel', 'favoriteSport'],
+    'profile'
+  );
   const password = createForm(
     ['currentPassword', 'newPassword', 'confirmNewPassword'],
     'password'
@@ -156,6 +161,22 @@ async function settleProfileLoad() {
   await new Promise((resolve) => setImmediate(resolve));
 }
 
+test('legacy profiles stay unselected and show the not-updated option', async () => {
+  const harness = createProfileHarness(null, {
+    gender: null,
+    skillLevel: null,
+    favoriteSport: null
+  });
+  await settleProfileLoad();
+
+  assert.equal(harness.profile.fields.gender.value, '');
+  assert.equal(harness.profile.fields.skillLevel.value, '');
+  assert.equal(harness.profile.fields.favoriteSport.value, '');
+  assert.equal((pageHtml.match(/<option value="">Chưa cập nhật<\/option>/g) || []).length, 3);
+  assert.match(pageHtml, /id="profile-full-name"[^>]*placeholder="Chưa cập nhật"/);
+  assert.match(pageHtml, /id="profile-phone"[^>]*placeholder="Chưa cập nhật"/);
+});
+
 test('profile markup keeps labels, form identifiers, and API error targets connected', () => {
   const ids = new Set([...pageHtml.matchAll(/\bid=["']([^"']+)["']/g)].map((match) => match[1]));
   const labels = [...pageHtml.matchAll(/<label\b[^>]*\bfor=["']([^"']+)["']/g)];
@@ -166,6 +187,7 @@ test('profile markup keeps labels, form identifiers, and API error targets conne
     ['profile-phone', 'phone'],
     ['profile-gender', 'gender'],
     ['profile-skill', 'skillLevel'],
+    ['profile-sport', 'favoriteSport'],
     ['current-password', 'currentPassword'],
     ['new-password', 'newPassword'],
     ['confirm-new-password', 'confirmNewPassword']
@@ -242,6 +264,7 @@ test('saving profile PATCHes only supported fields and shows API success', async
     phone: '0912345678',
     gender: 'MALE',
     skillLevel: 'GOOD',
+    favoriteSport: 'badminton',
     role: 'USER'
   };
   const harness = createProfileHarness({
@@ -255,10 +278,16 @@ test('saving profile PATCHes only supported fields and shows API success', async
   assert.equal(harness.nodes['[data-profile-loading]'].hidden, true);
   assert.equal(harness.nodes['[data-profile-error]'].hidden, true);
   assert.equal(harness.nodes['[data-profile-content]'].hidden, false);
+  assert.equal(harness.profile.fields.fullName.value, harness.user.fullName);
+  assert.equal(harness.profile.fields.phone.value, harness.user.phone);
+  assert.equal(harness.profile.fields.gender.value, harness.user.gender);
+  assert.equal(harness.profile.fields.skillLevel.value, harness.user.skillLevel);
+  assert.equal(harness.profile.fields.favoriteSport.value, harness.user.favoriteSport);
   harness.profile.fields.fullName.value = updatedUser.fullName;
   harness.profile.fields.phone.value = updatedUser.phone;
   harness.profile.fields.gender.value = updatedUser.gender;
   harness.profile.fields.skillLevel.value = updatedUser.skillLevel;
+  harness.profile.fields.favoriteSport.value = 'badminton';
 
   await harness.profile.form.listeners.submit({ preventDefault() {} });
 
@@ -269,7 +298,8 @@ test('saving profile PATCHes only supported fields and shows API success', async
     fullName: 'Tên cập nhật',
     phone: '0912345678',
     gender: 'MALE',
-    skillLevel: 'GOOD'
+    skillLevel: 'GOOD',
+    favoriteSport: 'badminton'
   });
   assert.equal(harness.nodes['[data-notice]'].textContent, 'Đã cập nhật hồ sơ.');
   assert.equal(harness.nodes['[data-notice]'].dataset.kind, 'success');

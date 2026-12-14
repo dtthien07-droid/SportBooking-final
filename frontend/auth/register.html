@@ -12,6 +12,7 @@
 
     <!-- Tailwind CSS -->
     <link rel="stylesheet" href="/app.css">
+    <link rel="stylesheet" href="/shared/legal-consent.css">
     <script src="https://cdn.tailwindcss.com"></script>
     <script id="tailwind-config">
         tailwind.config = {
@@ -198,8 +199,8 @@
                                     <span class="text-xs text-on-surface-variant">Tìm đối</span>
                                 </div>
                                 <div class="grid grid-cols-3 gap-space-md" id="genderGroup">
-                                    <label class="gender-card cursor-pointer relative flex flex-col items-center justify-center p-space-md rounded-xl transition-all hover:bg-surface-container-high select-none bg-surface-container-lowest shadow-md border border-primary/20" data-value="nam">
-                                        <input checked class="sr-only"  type="radio" value="nam">
+                                    <label class="gender-card cursor-pointer relative flex flex-col items-center justify-center p-space-md rounded-xl transition-all hover:bg-surface-container-high select-none bg-surface-container-lowest shadow-md border border-primary/20" data-value="MALE">
+                                        <input checked class="sr-only" name="gender" type="radio" value="MALE">
                                         <div class="w-12 h-12 rounded-full flex items-center justify-center bg-surface mb-space-xs transition-all text-primary">
                                             <svg class="text-2xl" data-sb-icon="male"></svg>
                                         </div>
@@ -209,8 +210,8 @@
                                         </span>
                                     </label>
 
-                                    <label class="gender-card cursor-pointer relative flex flex-col items-center justify-center p-space-md rounded-xl bg-surface-container-low transition-all hover:bg-surface-container-high shadow-sm select-none border border-transparent" data-value="nu">
-                                        <input class="sr-only"  type="radio" value="nu">
+                                    <label class="gender-card cursor-pointer relative flex flex-col items-center justify-center p-space-md rounded-xl bg-surface-container-low transition-all hover:bg-surface-container-high shadow-sm select-none border border-transparent" data-value="FEMALE">
+                                        <input class="sr-only" name="gender" type="radio" value="FEMALE">
                                         <div class="w-12 h-12 rounded-full flex items-center justify-center bg-surface mb-space-xs text-on-surface-variant transition-all">
                                             <svg class="text-2xl" data-sb-icon="female"></svg>
                                         </div>
@@ -220,8 +221,8 @@
                                         </span>
                                     </label>
 
-                                    <label class="gender-card cursor-pointer relative flex flex-col items-center justify-center p-space-md rounded-xl bg-surface-container-low transition-all hover:bg-surface-container-high shadow-sm select-none border border-transparent" data-value="khac">
-                                        <input class="sr-only"  type="radio" value="khac">
+                                    <label class="gender-card cursor-pointer relative flex flex-col items-center justify-center p-space-md rounded-xl bg-surface-container-low transition-all hover:bg-surface-container-high shadow-sm select-none border border-transparent" data-value="OTHER">
+                                        <input class="sr-only" name="gender" type="radio" value="OTHER">
                                         <div class="w-12 h-12 rounded-full flex items-center justify-center bg-surface mb-space-xs text-on-surface-variant transition-all">
                                             <svg class="text-2xl" data-sb-icon="transgender"></svg>
                                         </div>
@@ -249,20 +250,25 @@
                                 <div class="flex flex-col gap-space-xs">
                                     <span class="text-sm font-semibold text-on-surface">Môn thể thao hay chơi nhất:</span>
                                     <div class="flex flex-wrap gap-space-sm" id="sportSelectionGroup">
-                                        <button class="sport-chip flex items-center gap-space-xs px-space-md py-2.5 rounded-full font-medium text-sm transition-all bg-surface-container text-on-surface-variant cursor-pointer" data-sport="caulong" type="button">
+                                        <label class="sport-chip flex items-center gap-space-xs px-space-md py-2.5 rounded-full font-medium text-sm transition-all bg-surface-container text-on-surface-variant cursor-pointer" data-sport="badminton">
+                                            <input class="sr-only" name="favorite_sport" type="radio" value="badminton">
                                             <svg class="text-lg" data-sb-icon="sports"></svg>
                                             <span>Cầu lông</span>
-                                        </button>
-                                        <button class="sport-chip flex items-center gap-space-xs px-space-md py-2.5 rounded-full font-medium text-sm transition-all bg-primary-container text-on-primary shadow-sm cursor-pointer" data-sport="bongda" type="button">
+                                            <span class="sport-choice-indicator hidden" aria-hidden="true">✓</span>
+                                        </label>
+                                        <label class="sport-chip flex items-center gap-space-xs px-space-md py-2.5 rounded-full font-medium text-sm transition-all bg-primary-container text-on-primary shadow-sm cursor-pointer" data-sport="soccer">
+                                            <input checked class="sr-only" name="favorite_sport" type="radio" value="soccer">
                                             <svg class="text-lg" data-sb-icon="sports_soccer"></svg>
                                             <span>Bóng đá mini</span>
-                                        </button>
-                                        <button class="sport-chip flex items-center gap-space-xs px-space-md py-2.5 rounded-full font-medium text-sm transition-all bg-surface-container text-on-surface-variant cursor-pointer" data-sport="pickleball" type="button">
+                                            <span class="sport-choice-indicator flex" aria-hidden="true">✓</span>
+                                        </label>
+                                        <label class="sport-chip flex items-center gap-space-xs px-space-md py-2.5 rounded-full font-medium text-sm transition-all bg-surface-container text-on-surface-variant cursor-pointer" data-sport="pickleball">
+                                            <input class="sr-only" name="favorite_sport" type="radio" value="pickleball">
                                             <svg class="text-lg" data-sb-icon="sports_cricket"></svg>
                                             <span>Pickleball</span>
-                                        </button>
+                                            <span class="sport-choice-indicator hidden" aria-hidden="true">✓</span>
+                                        </label>
                                     </div>
-                                    <input id="favoriteSport"  type="hidden" value="bongda">
                                 </div>
 
                                 <!-- Trình độ -->
@@ -278,7 +284,7 @@
                                     <div class="grid grid-cols-1 md:grid-cols-3 gap-space-md" id="levelGroup">
                                         <!-- Level 1: Mới chơi -->
                                         <label class="level-card cursor-pointer relative p-space-md rounded-xl bg-surface hover:bg-surface-container-high transition-all shadow-sm flex flex-col justify-between select-none border border-transparent" data-level="beginner">
-                                            <input class="sr-only"  type="radio" value="beginner">
+                                            <input class="sr-only" name="skill_level" type="radio" value="BEGINNER">
                                             <div class="flex flex-col gap-space-xs">
                                                 <div class="flex items-center justify-between">
                                                     <div class="w-10 h-10 rounded-xl bg-surface-container-highest flex items-center justify-center text-on-surface-variant level-icon">
@@ -305,7 +311,7 @@
 
                                         <!-- Level 2: Trung bình -->
                                         <label class="level-card cursor-pointer relative p-space-md rounded-xl bg-surface-container-lowest shadow-md transition-all flex flex-col justify-between select-none active-level border border-primary/20" data-level="intermediate">
-                                            <input checked class="sr-only"  type="radio" value="intermediate">
+                                            <input checked class="sr-only" name="skill_level" type="radio" value="INTERMEDIATE">
                                             <div class="flex flex-col gap-space-xs">
                                                 <div class="flex items-center justify-between">
                                                     <div class="w-10 h-10 rounded-xl bg-primary-container text-on-primary flex items-center justify-center level-icon shadow-sm">
@@ -332,7 +338,7 @@
 
                                         <!-- Level 3: Khá / Bán chuyên -->
                                         <label class="level-card cursor-pointer relative p-space-md rounded-xl bg-surface hover:bg-surface-container-high transition-all shadow-sm flex flex-col justify-between select-none border border-transparent" data-level="advanced">
-                                            <input class="sr-only"  type="radio" value="advanced">
+                                            <input class="sr-only" name="skill_level" type="radio" value="ADVANCED">
                                             <div class="flex flex-col gap-space-xs">
                                                 <div class="flex items-center justify-between">
                                                     <div class="w-10 h-10 rounded-xl bg-surface-container-highest flex items-center justify-center text-on-surface-variant level-icon">
@@ -362,128 +368,33 @@
 
                             <!-- ĐIỀU KHOẢN & BẢO MẬT: CHECKBOX ĐỒNG Ý -->
                             <div class="flex flex-col gap-2 p-4 rounded-2xl bg-surface-container-low/70 border border-gray-100" id="termsAgreementBox">
-                                <div class="sb-legal-documents" aria-label="Điều khoản và chính sách">
-                                    <details class="sb-legal-document" id="legal-privacy">
-                                        <summary>Chính sách bảo mật</summary>
-                                        <div class="sb-legal-content"><h3>Chính sách Bảo mật &amp; Bảo vệ Dữ liệu Cá nhân</h3>
-<p>Tuân thủ Nghị định 13/2023/NĐ-CP về Bảo vệ dữ liệu cá nhân</p>
-<p>Áp dụng từ: Năm 2026 • Nền tảng: SportBooking Hà Nội</p>
-<p>Chào mừng bạn đến với SportBooking Hà Nội. Chúng tôi nhận thức sâu sắc rằng quyền riêng tư và dữ liệu cá nhân của bạn là tài sản cần được bảo vệ nghiêm ngặt. SportBooking cam kết xử lý dữ liệu minh bạch, hợp pháp và tuân thủ các quy định hiện hành của pháp luật Việt Nam.</p>
-<h3>Điều 1. Các loại dữ liệu cá nhân được thu thập</h3>
-<p>Chúng tôi chỉ thu thập các dữ liệu cần thiết phục vụ cho việc cung cấp dịch vụ đặt sân và trải nghiệm của bạn:</p>
-<ul>
-<li><strong>Dữ liệu định danh:</strong> Họ và tên, số điện thoại, địa chỉ email, giới tính.</li>
-<li><strong>Dữ liệu giao dịch:</strong> Mã đặt sân (SPB-YYYYMMDD-xxxxxx), lịch sử đặt sân, khung giờ thi đấu, chi phí thuê sân, biên lai hoàn tiền cọc.</li>
-<li><strong>Dữ liệu tìm đối (MatchMaker):</strong> Tiêu chí giới tính, trình độ và thể thức chỉ dùng để ghép trong điều kiện nghiệp vụ đã công bố.</li>
-<li><strong>Dữ liệu kỹ thuật:</strong> Địa chỉ IP, cookie phiên đăng nhập, loại thiết bị và hệ điều hành sử dụng khi truy cập website.</li>
-</ul>
-<h3>Điều 2. Mục đích xử lý dữ liệu cá nhân</h3>
-<p>Dữ liệu của bạn được sử dụng vào các mục đích hợp pháp sau:</p>
-<p><strong><svg data-sb-icon="event_available"></svg></strong> Xác nhận &amp; Giữ slot sân Thực hiện khóa slot 10 phút, gửi mã xác nhận và đối chiếu nhận sân tại cơ sở.</p>
-<p><strong><svg data-sb-icon="group_add"></svg></strong> Kết nối đấu thủ MatchMaker theo yêu cầu tìm đối và tiêu chí hợp lệ.</p>
-<p><strong><svg data-sb-icon="notifications_active"></svg></strong> Nhắc lịch, cảnh báo trạng thái tìm đối và cập nhật ghép kèo.</p>
-<p><strong><svg data-sb-icon="shield"></svg></strong> Bảo mật &amp; Phòng ngừa gian lận Ngăn ngừa tài khoản ảo giữ slot sân trái phép và bảo vệ an toàn cho cơ sở dữ liệu.</p>
-<h3>Điều 3. Nguyên tắc Chia sẻ Dữ liệu</h3>
-<ol>
-<li><strong>Tuyệt đối không thương mại hóa:</strong> SportBooking cam kết không bán, không cho thuê và không chia sẻ thông tin cá nhân của bạn cho bên thứ ba vì mục đích tiếp thị khi chưa có sự đồng ý của bạn.</li>
-</ol>
-<ol>
-<li><strong>Phạm vi chia sẻ bắt buộc:</strong></li>
-</ol>
-<ul>
-<li><strong>Chủ cụm sân / Nhà quản lý cơ sở:</strong> Nhận Tên, Số điện thoại và Mã đặt chỗ của bạn để bố trí sân và phục vụ trực tiếp tại sân.</li>
-<li><strong>Cơ quan pháp luật:</strong> Cung cấp thông tin khi có yêu cầu bằng văn bản đúng thẩm quyền theo quy định của pháp luật Việt Nam.</li>
-</ul>
-<h3>Điều 4. Quyền của Chủ thể Dữ liệu</h3>
-<p>Theo Nghị định 13/2023/NĐ-CP, bạn có toàn quyền kiểm soát dữ liệu cá nhân của mình:</p>
-<ul>
-<li><strong>Quyền xem &amp; Chỉnh sửa:</strong> Truy cập mục Hồ sơ cá nhân để kiểm tra và cập nhật lại thông tin bất cứ lúc nào.</li>
-<li><strong>Quyền rút lại sự đồng ý &amp; Yêu cầu xóa:</strong> Yêu cầu đóng tài khoản và xóa vĩnh viễn dữ liệu cá nhân khỏi hệ thống (trừ các chứng từ thanh toán/kế toán bắt buộc lưu giữ theo Luật Kế toán).</li>
-<li><strong>Quyền khiếu nại:</strong> Gửi khiếu nại về hành vi thu thập, sử dụng dữ liệu không đúng mục đích tới Bộ phận Bảo vệ dữ liệu của SportBooking.</li>
-</ul>
-<h3>Điều 5. Lưu trữ &amp; Biện pháp Kỹ thuật Bảo mật</h3>
-<ol>
-<li><strong>Mã hóa dữ liệu:</strong> Mọi thông tin truyền tải giữa trình duyệt của bạn và hệ thống máy chủ đều được mã hóa bằng giao thức HTTPS/SSL 256-bit chuẩn quốc tế.</li>
-</ol>
-<ol>
-<li><strong>Phân quyền truy cập nội bộ (RBAC):</strong> Chỉ nhân sự phụ trách kỹ thuật và điều hành được cấp quyền truy cập dữ liệu để giải quyết sự cố, tuân thủ nguyên tắc bảo mật thông tin nội bộ.</li>
-</ol>
-<ol>
-<li><strong>Thời hạn lưu trữ:</strong> Dữ liệu được lưu trữ an toàn trong suốt thời gian bạn duy trì tài khoản hoạt động trên SportBooking.</li>
-</ol>
-<h3>Điều 6. Bộ phận Tiếp nhận &amp; Bảo vệ Dữ liệu</h3>
-<p>Nếu bạn có bất kỳ câu hỏi, yêu cầu trích xuất hoặc xóa dữ liệu cá nhân, vui lòng liên hệ:</p>
-<p><strong>Đơn vị kiểm soát dữ liệu:</strong> Ban quản trị SportBooking Hà Nội</p>
-<p><strong>Hotline 24/7:</strong> <span data-support-hotline></span></p>
-<p><strong>Email chuyên trách bảo mật:</strong> privacy@sportbooking.vn</p>
-<p><strong>Trụ sở:</strong> Tầng 6, Tháp Thể Thao Đống Đa, TP. Hà Nội</p></div>
-                                    </details>
-                                    <details class="sb-legal-document" id="legal-terms">
-                                        <summary>Điều khoản sử dụng</summary>
-                                        <div class="sb-legal-content"><h3>Điều khoản sử dụng dịch vụ SportBooking</h3>
-<p><strong><svg data-sb-icon="gavel"></svg></strong> Văn bản pháp lý nền tảng</p>
-<p>Áp dụng từ: Tháng 10/2026 • Khu vực: Thành phố Hà Nội</p>
-<h3>Điều 1. Chấp thuận Điều khoản</h3>
-<ol>
-<li>Bằng việc tạo tài khoản và đánh dấu ô đồng ý sau khi đã mở, cuộn hết Điều khoản sử dụng và Chính sách bảo mật, người dùng ("Bạn" hoặc "Khách hàng") xác nhận đã đọc, hiểu và đồng ý chịu sự ràng buộc bởi các văn bản này. Đăng ký chỉ thành công khi bạn đã đồng ý.</li>
-</ol>
-<ol>
-<li>SportBooking có quyền cập nhật, chỉnh sửa nội dung điều khoản bất kỳ lúc nào để phù hợp với quy định pháp luật và hoạt động thực tế. Phiên bản điều chỉnh có hiệu lực ngay khi được đăng tải công khai trên hệ thống.</li>
-</ol>
-<h3>Điều 2. Định nghĩa thuật ngữ</h3>
-<ul>
-<li><strong>Cụm sân / Cơ sở thể thao:</strong> Các sân bóng đá mini, cầu lông, pickleball liên kết trên hệ thống SportBooking.</li>
-<li><strong>Slot / Khung giờ:</strong> Khoảng thời gian cụ thể của một sân đấu mà khách hàng đăng ký sử dụng.</li>
-<li><strong>Khóa giữ chỗ (Slot-locking):</strong> Trạng thái giữ chỗ tạm thời trong 10 phút để người dùng thanh toán, ngăn ngừa tình trạng hai người cùng đặt một sân (double-booking).</li>
-<li><strong>Mã đặt sân (SPB-YYYYMMDD-xxxxxx):</strong> Mã định danh xác nhận giao dịch thành công giữa khách hàng và cụm sân.</li>
-</ul>
-<h3>Điều 3. Tài khoản và Bảo mật</h3>
-<ol>
-<li>Khách hàng cam kết cung cấp thông tin liên hệ chính xác (Số điện thoại, Họ tên, Email). Người dùng tự chịu trách nhiệm bảo mật mật khẩu và các hoạt động thực hiện dưới tài khoản của mình.</li>
-</ol>
-<ol>
-<li>SportBooking có quyền đình chỉ hoặc hủy tài khoản nếu phát hiện hành vi gian lận thanh toán, giữ slot ảo nhiều lần hoặc vi phạm văn hóa giao lưu thể thao.</li>
-</ol>
-<h3>Điều 4. Quy trình Đặt sân và Khóa giữ chỗ (10 phút)</h3>
-<ol>
-<li>Khi chọn khung giờ và bấm "Đặt sân ngay", hệ thống sẽ tự động khóa giữ chỗ trong 10 phút để khách hàng điền thông tin và thanh toán.</li>
-</ol>
-<ol>
-<li>Sau 10 phút nếu khách hàng chưa hoàn tất thanh toán, hệ thống sẽ tự động giải phóng slot sân để phục vụ người chơi khác.</li>
-</ol>
-<h3>Điều 5. Chính sách Hủy sân và Hoàn tiền</h3>
-<table><thead><tr><th>Thời điểm hủy trước giờ bắt đầu</th><th>Tỷ lệ hoàn</th><th>Cách tính</th></tr></thead><tbody>
-<tr><td>Từ 24 giờ trở lên</td><td>Hoàn 100%</td><td>Hoàn 100% số tiền đã thanh toán.</td></tr>
-<tr><td>Từ 6 giờ đến dưới 24 giờ</td><td>Hoàn 50%</td><td>Hoàn 50% số tiền đã thanh toán; phần còn lại bồi hoàn chi phí giữ chỗ cho cụm sân.</td></tr>
-<tr><td>Dưới 6 giờ / Vắng mặt</td><td>Không hoàn cọc</td><td>Không áp dụng hoàn cọc đối với lịch hủy sát giờ.</td></tr>
-</tbody></table>
-<ul>
-<li>Trường hợp thời tiết mưa bão (đối với sân ngoài trời) hoặc sự cố kỹ thuật từ phía nhà thi đấu: chỉ khi Admin chủ động hủy booking do sự cố vận hành, khách hàng được nhận hoàn tiền 100% số tiền đã thanh toán.</li>
-</ul>
-<h3>Điều 6. Giới hạn Trách nhiệm</h3>
-<ol>
-<li>Khách hàng tự chịu trách nhiệm về tình trạng sức khỏe cá nhân và rủi ro chấn thương khi vận động thể thao tại cụm sân.</li>
-</ol>
-<ol>
-<li>SportBooking không chịu trách nhiệm đối với tư trang, tài sản cá nhân bị mất mát hoặc hư hỏng tại cơ sở thi đấu.</li>
-</ol>
-<h3>Điều 7. Thông tin Liên hệ</h3>
-<p>Mọi thắc mắc và khiếu nại về dịch vụ xin vui lòng liên hệ:</p>
-<p><strong>Đơn vị vận hành:</strong> SportBooking Hà Nội</p>
-<p><strong>Hotline hỗ trợ 24/7:</strong> <span data-support-hotline></span></p>
-<p><strong>Email tiếp nhận:</strong> support@sportbooking.vn</p>
-<p><strong>Trụ sở:</strong> Tầng 6, Tháp Thể Thao Đống Đa, TP. Hà Nội</p></div>
-                                    </details>
+                                <div class="flex flex-col gap-2 p-4 rounded-2xl bg-surface-container-low/70 border border-gray-100"
+                                    data-legal-consent role="group" aria-labelledby="register-terms-label">
+                                    <div class="flex items-start gap-3">
+                                        <input type="checkbox" id="register-terms" name="termsAccepted" required disabled
+                                            aria-describedby="register-terms-error register-terms-instruction"
+                                            class="mt-1 w-4 h-4 text-primary rounded border-gray-300 focus:ring-primary accent-primary">
+                                        <label class="text-xs sm:text-sm text-gray-700 leading-snug" id="register-terms-label" for="register-terms">
+                                            Tôi đã đọc và đồng ý với các văn bản sau:
+                                        </label>
+                                    </div>
+                                    <div class="sb-legal-consent__links">
+                                        <a href="/dieu-khoan.html" data-legal-open="terms">Điều khoản sử dụng</a>
+                                        <a href="/chinh-sach-bao-mat.html" data-legal-open="privacy">Chính sách bảo mật</a>
+                                    </div>
+                                    <p class="sb-legal-consent__instruction" id="register-terms-instruction">
+                                        Ô đồng ý chỉ bật sau khi đã mở và cuộn đến cuối cả hai văn bản.
+                                    </p>
+                                    <p class="auth-field-error" id="register-terms-error" data-field-error="termsAccepted"></p>
+                                    <dialog class="sb-legal-reader" data-legal-dialog aria-labelledby="legal-reader-title">
+                                        <div class="sb-legal-reader__header">
+                                            <h2 class="sb-legal-reader__title" id="legal-reader-title">Văn bản pháp lý SportBooking</h2>
+                                            <button class="sb-legal-reader__close" type="button" data-legal-close>Đóng</button>
+                                        </div>
+                                        <iframe class="sb-legal-reader__frame" data-legal-frame src="about:blank"
+                                            title="Văn bản pháp lý SportBooking"></iframe>
+                                    </dialog>
                                 </div>
-                                <label class="flex items-start gap-3 cursor-pointer">
-                                    <input type="checkbox" id="register-terms" class="mt-1 w-4 h-4 text-primary rounded border-gray-300 focus:ring-primary accent-primary cursor-pointer" name="termsAccepted" required>
-                                    <span class="text-xs sm:text-sm text-gray-700 leading-snug">
-                                        Tôi đã đọc và đồng ý với 
-                                        <a href="#legal-terms" class="font-bold text-primary hover:underline">Điều khoản sử dụng</a> và 
-                                        <a href="#legal-privacy" class="font-bold text-primary hover:underline">Chính sách bảo mật</a> của SportBooking.
-                                    </span>
-                                </label>
-                                <p class="auth-field-error" data-field-error="termsAccepted"></p>
                             </div>
 
                             <!-- Nút Đăng Ký Chính -->
@@ -530,6 +441,8 @@
     
     <script src="/shared/support-constants.js" defer></script>
     <script src="/shared/footer.js" defer></script>
+    <script src="/shared/legal-consent.js" defer></script>
+    <script src="/shared/registration-draft.js" defer></script>
     <script src="/shared/app.js" defer></script>
 </body>
 </html>

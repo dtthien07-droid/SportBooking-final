@@ -3,7 +3,8 @@
 const MAX_PASSWORD_BYTES = 72;
 const GENDERS = new Set(['MALE', 'FEMALE', 'OTHER']);
 const SKILL_LEVELS = new Set(['BEGINNER', 'INTERMEDIATE', 'GOOD']);
-const PROFILE_FIELDS = new Set(['fullName', 'phone', 'gender', 'skillLevel']);
+const FAVORITE_SPORTS = new Set(['badminton', 'soccer', 'pickleball']);
+const PROFILE_FIELDS = new Set(['fullName', 'phone', 'gender', 'skillLevel', 'favoriteSport']);
 
 function createProfileError(status, code, message) {
   const error = new Error(message);
@@ -33,6 +34,7 @@ function toPublicUser(user) {
     phone: user.phone,
     gender: user.gender,
     skillLevel: user.skill_level,
+    favoriteSport: user.favorite_sport || null,
     role: user.role
   };
 }
@@ -102,6 +104,13 @@ function createProfileService({ userRepository, passwords }) {
         throw badRequest('Skill level is invalid.');
       }
       updates.skillLevel = input.skillLevel;
+    }
+
+    if (Object.hasOwn(input, 'favoriteSport')) {
+      if (input.favoriteSport !== null && !FAVORITE_SPORTS.has(input.favoriteSport)) {
+        throw badRequest('Favorite sport is invalid.');
+      }
+      updates.favoriteSport = input.favoriteSport;
     }
 
     try {

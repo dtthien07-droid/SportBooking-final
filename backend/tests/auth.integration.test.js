@@ -55,7 +55,7 @@ test('auth integration against sportbooking_test', async (t) => {
     assert.equal(databaseRows[0].database_name, 'sportbooking_test');
     databaseVerified = true;
 
-    const app = createApp({ pool });
+    const app = createApp({ pool, emailDomainValidator: async () => true });
     server = app.listen(0, '127.0.0.1');
     await new Promise((resolve, reject) => {
       server.once('listening', resolve);
@@ -91,22 +91,32 @@ test('auth integration against sportbooking_test', async (t) => {
       email: userEmail,
       phone: userPhone,
       password,
+      gender: 'FEMALE',
+      favorite_sport: 'pickleball',
+      skill_level: 'ADVANCED',
       termsAccepted: true,
       role: 'ADMIN'
     });
     assert.equal(registration.status, 201);
     const registered = (await registration.json()).user;
     assert.equal(registered.role, 'USER');
+    assert.equal(registered.gender, 'FEMALE');
+    assert.equal(registered.favoriteSport, 'pickleball');
+    assert.equal(registered.skillLevel, 'GOOD');
     assert.equal(Object.hasOwn(registered, 'password_hash'), false);
 
     const [storedUsers] = await pool.execute(
-      `SELECT id, password_hash, role, failed_login_count, login_locked_until
+      `SELECT id, password_hash, role, failed_login_count, login_locked_until,
+              gender, skill_level, favorite_sport
        FROM users
        WHERE email = ?`,
       [userEmail]
     );
     assert.equal(storedUsers.length, 1);
     assert.equal(storedUsers[0].role, 'USER');
+    assert.equal(storedUsers[0].gender, 'FEMALE');
+    assert.equal(storedUsers[0].skill_level, 'GOOD');
+    assert.equal(storedUsers[0].favorite_sport, 'pickleball');
     assert.equal(await comparePassword(password, storedUsers[0].password_hash), true);
 
     const duplicateEmail = await postJson(baseUrl, `${authPath}/register`, {
@@ -175,6 +185,11 @@ test('auth integration against sportbooking_test', async (t) => {
     });
     assert.equal(me.status, 200);
     assert.equal((await me.json()).user.id, registered.id);
+    const profileRead = await fetch(`${baseUrl}/api/v1/users/me`, {
+      headers: { cookie: initialCookie }
+    });
+    assert.equal(profileRead.status, 200);
+    assert.equal((await profileRead.json()).user.favoriteSport, 'pickleball');
 
     const roleEscalation = await fetch(`${baseUrl}${profilePath}`, {
       method: 'PATCH',
@@ -197,7 +212,8 @@ test('auth integration against sportbooking_test', async (t) => {
         fullName: 'Updated Integration User',
         phone: userPhone,
         gender: 'OTHER',
-        skillLevel: 'INTERMEDIATE'
+        skillLevel: 'INTERMEDIATE',
+        favoriteSport: 'badminton'
       })
     });
     assert.equal(profileUpdate.status, 200);
@@ -205,6 +221,7 @@ test('auth integration against sportbooking_test', async (t) => {
     assert.equal(profile.fullName, 'Updated Integration User');
     assert.equal(profile.gender, 'OTHER');
     assert.equal(profile.skillLevel, 'INTERMEDIATE');
+    assert.equal(profile.favoriteSport, 'badminton');
 
     const incorrectCurrentPassword = await fetch(`${baseUrl}${passwordPath}`, {
       method: 'PATCH',
