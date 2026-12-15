@@ -55,6 +55,11 @@
     reviewCommentCount: document.getElementById('review-comment-count'),
     reviewNamePublic: document.getElementById('review-name-public'),
     reviewNameAnonymous: document.getElementById('review-name-anonymous'),
+    reviewImagesInput: document.getElementById('review-images-input'),
+    reviewImagesDropzone: document.getElementById('review-images-dropzone'),
+    reviewImagesPreview: document.getElementById('review-images-preview'),
+    reviewImagesProgress: document.getElementById('review-images-progress'),
+    reviewImagesStatus: document.getElementById('review-images-status'),
     reviewError: document.getElementById('review-error'),
     reviewSubmit: document.getElementById('review-submit'),
     counts: {
@@ -84,7 +89,8 @@
     reviewBookingId: null,
     reviewExisting: null,
     reviewStatusVerified: false,
-    reviewSubmitting: false
+    reviewSubmitting: false,
+    reviewPendingImages: []
   };
   const reviewStateByAction = new WeakMap();
   let summaryRefreshedAt = 0;
@@ -1067,9 +1073,115 @@
   function closeReviewModal() {
     elements.reviewModal?.classList.add('hidden');
     elements.reviewModal?.classList.remove('flex');
+    current.reviewPendingImages.forEach((item) => URL.revokeObjectURL(item.previewUrl));
+    current.reviewPendingImages = [];
+    elements.reviewImagesPreview?.replaceChildren();
+    if (elements.reviewImagesProgress) elements.reviewImagesProgress.hidden = true;
+    if (elements.reviewImagesStatus) elements.reviewImagesStatus.textContent = '';
     current.reviewBookingId = null;
     current.reviewExisting = null;
     current.reviewStatusVerified = false;
+  }
+
+  function reviewImageCount() {
+    return (current.reviewExisting?.images?.length || 0) + current.reviewPendingImages.length;
+  }
+
+  function renderReviewImages() {
+    if (!elements.reviewImagesPreview) return;
+    const nodes = [];
+    const addImagePreview = (url, label, removeImage) => {
+      const wrapper = document.createElement('div');
+      wrapper.className = 'relative aspect-square overflow-hidden rounded-lg border border-gray-200';
+      const image = document.createElement('img');
+      image.className = 'h-full w-full object-cover';
+      image.src = url;
+      image.alt = label;
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'absolute right-1 top-1 rounded-full bg-white px-2 py-1 text-xs font-bold text-error shadow';
+      remove.textContent = 'Xóa';
+      remove.setAttribute('aria-label', `Xóa ${label}`);
+      remove.addEventListener('click', (event) => removeImage(event, remove));
+      wrapper.append(image, remove);
+      nodes.push(wrapper);
+    };
+
+    (current.reviewExisting?.images || []).forEach((image) => {
+      addImagePreview(image.url, 'Ảnh đánh giá', async (_event, button) => {
+        button.disabled = true;
+        try {
+          await window.SportBookingReviewsApi.deleteImage(current.reviewExisting.id, image.id);
+          current.reviewExisting.images = current.reviewExisting.images
+            .filter((entry) => entry.id !== image.id);
+          elements.reviewImagesStatus.textContent = 'Đã xóa ảnh.';
+          renderReviewImages();
+        } catch (error) {
+          button.disabled = false;
+          elements.reviewImagesStatus.textContent = error.message || 'Không thể xóa ảnh.';
+        }
+      });
+    });
+    current.reviewPendingImages.forEach((item, index) => {
+      addImagePreview(item.previewUrl, 'Ảnh mới chưa tải lên', () => {
+        URL.revokeObjectURL(item.previewUrl);
+        current.reviewPendingImages.splice(index, 1);
+        elements.reviewImagesStatus.textContent = 'Đã bỏ ảnh chưa tải lên.';
+        renderReviewImages();
+      });
+    });
+    elements.reviewImagesPreview.replaceChildren(...nodes);
+  }
+
+  async function addReviewImageFiles(fileList) {
+    const files = Array.from(fileList || []);
+    if (!files.length) return;
+    if (reviewImageCount() + files.length > 3) {
+      elements.reviewImagesStatus.textContent = 'Mỗi đánh giá chỉ được có tối đa 3 ảnh.';
+      return;
+    }
+    try {
+      for (const file of files) {
+        await window.SportBookingAvatar.validateImageFile(file);
+      }
+      for (const file of files) {
+        current.reviewPendingImages.push({
+          file,
+          previewUrl: URL.createObjectURL(file)
+        });
+      }
+      elements.reviewImagesStatus.textContent = `Đã chọn ${reviewImageCount()}/3 ảnh.`;
+      renderReviewImages();
+    } catch (error) {
+      elements.reviewImagesStatus.textContent = error.message || 'Ảnh không hợp lệ.';
+    } finally {
+      elements.reviewImagesInput.value = '';
+    }
+  }
+
+  async function uploadPendingReviewImages() {
+    const pending = current.reviewPendingImages.slice();
+    if (!pending.length) return;
+    elements.reviewImagesProgress.hidden = false;
+    for (let index = 0; index < pending.length; index += 1) {
+      const item = pending[index];
+      elements.reviewImagesStatus.textContent = `Đang tải ảnh ${index + 1}/${pending.length}...`;
+      const uploaded = await window.SportBookingReviewsApi.uploadImage(
+        current.reviewExisting.id,
+        item.file,
+        (fraction) => {
+          const progress = Math.round(((index + fraction) / pending.length) * 100);
+          elements.reviewImagesProgress.value = progress;
+          elements.reviewImagesStatus.textContent = `Đang tải ảnh lên: ${progress}%.`;
+        }
+      );
+      current.reviewPendingImages = current.reviewPendingImages.filter((entry) => entry !== item);
+      URL.revokeObjectURL(item.previewUrl);
+      current.reviewExisting.images = [...(current.reviewExisting.images || []), uploaded];
+      renderReviewImages();
+    }
+    elements.reviewImagesProgress.hidden = true;
+    elements.reviewImagesStatus.textContent = 'Đã tải ảnh lên.';
   }
 
   async function openReviewModal(bookingId, verifiedReview) {
@@ -1083,6 +1195,14 @@
     elements.reviewNamePublic.checked = true;
     elements.reviewNameAnonymous.checked = false;
     elements.reviewCommentCount.textContent = '0/1000';
+    current.reviewPendingImages.forEach((item) => URL.revokeObjectURL(item.previewUrl));
+    current.reviewPendingImages = [];
+    elements.reviewImagesStatus.textContent = '';
+    elements.reviewImagesProgress.hidden = true;
+    elements.reviewImagesProgress.value = 0;
+    elements.reviewImagesInput.disabled = true;
+    elements.reviewImagesInput.value = '';
+    renderReviewImages();
     elements.reviewSubmit.disabled = !current.reviewStatusVerified;
     elements.reviewSubmit.textContent = 'Gửi đánh giá';
     elements.reviewModalCourt.textContent = 'Đơn đặt sân #' + String(bookingId);
@@ -1092,6 +1212,7 @@
       if (review?.status === 'HIDDEN') {
         current.reviewStatusVerified = false;
         elements.reviewSubmit.disabled = true;
+        elements.reviewImagesInput.disabled = true;
         elements.reviewError.textContent = 'Đánh giá này đã bị ẩn và không thể sửa.';
         return;
       }
@@ -1104,6 +1225,8 @@
       elements.reviewCommentCount.textContent = `${elements.reviewComment.value.length}/1000`;
       elements.reviewSubmit.disabled = false;
       elements.reviewSubmit.textContent = review ? 'Lưu thay đổi' : 'Gửi đánh giá';
+      elements.reviewImagesInput.disabled = false;
+      renderReviewImages();
     };
     if (verifiedReview !== undefined) {
       applyReview(verifiedReview);
@@ -1164,12 +1287,29 @@
       }
     }
   });
-  elements.reviewModalClose?.addEventListener('click', closeReviewModal);
+  elements.reviewModalClose?.addEventListener('click', () => {
+    if (!current.reviewSubmitting) closeReviewModal();
+  });
   elements.reviewModal?.addEventListener('click', (event) => {
-    if (event.target === elements.reviewModal) closeReviewModal();
+    if (event.target === elements.reviewModal && !current.reviewSubmitting) closeReviewModal();
   });
   elements.reviewComment?.addEventListener('input', () => {
     elements.reviewCommentCount.textContent = `${elements.reviewComment.value.length}/1000`;
+  });
+  elements.reviewImagesInput?.addEventListener('change', () => {
+    addReviewImageFiles(elements.reviewImagesInput.files);
+  });
+  elements.reviewImagesDropzone?.addEventListener('dragover', (event) => {
+    event.preventDefault();
+    elements.reviewImagesDropzone.classList.add('border-primary');
+  });
+  elements.reviewImagesDropzone?.addEventListener('dragleave', () => {
+    elements.reviewImagesDropzone.classList.remove('border-primary');
+  });
+  elements.reviewImagesDropzone?.addEventListener('drop', (event) => {
+    event.preventDefault();
+    elements.reviewImagesDropzone.classList.remove('border-primary');
+    addReviewImageFiles(event.dataTransfer?.files);
   });
   elements.reviewForm?.addEventListener('submit', async (event) => {
     event.preventDefault();
@@ -1192,22 +1332,40 @@
     current.reviewSubmitting = true;
     elements.reviewSubmit.disabled = true;
     elements.reviewSubmit.textContent = 'Đang lưu...';
+    elements.reviewModalClose.disabled = true;
+    elements.reviewImagesInput.disabled = true;
     elements.reviewError.textContent = '';
     try {
+      let review;
       if (current.reviewExisting) {
-        await window.SportBookingReviewsApi.update(current.reviewBookingId, rating, comment, isAnonymous);
+        review = await window.SportBookingReviewsApi.update(
+          current.reviewBookingId,
+          rating,
+          comment,
+          isAnonymous
+        );
       } else {
-        await window.SportBookingReviewsApi.create(current.reviewBookingId, rating, comment, isAnonymous);
+        review = await window.SportBookingReviewsApi.create(
+          current.reviewBookingId,
+          rating,
+          comment,
+          isAnonymous
+        );
       }
+      current.reviewExisting = review;
+      await uploadPendingReviewImages();
+      current.reviewSubmitting = false;
       closeReviewModal();
       await loadBookings({ refreshSummary: true });
     } catch (error) {
       elements.reviewError.textContent = error?.message || 'Không thể lưu đánh giá.';
     } finally {
       current.reviewSubmitting = false;
+      elements.reviewModalClose.disabled = false;
       if (elements.reviewModal.classList.contains('flex')) {
         elements.reviewSubmit.disabled = !current.reviewStatusVerified;
         elements.reviewSubmit.textContent = current.reviewExisting ? 'Lưu thay đổi' : 'Gửi đánh giá';
+        elements.reviewImagesInput.disabled = !current.reviewStatusVerified;
       }
     }
   });

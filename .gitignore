@@ -10,4 +10,5 @@
 **/*.log
 coverage/
 **/coverage/
+infra/backups/
 .claude/settings.local.json

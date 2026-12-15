@@ -204,6 +204,10 @@
       const image = makeElement('img', 'w-full h-full object-cover group-hover:scale-105 transition-transform duration-300');
       image.src = imageUrl;
       image.alt = facility.name || '';
+      image.addEventListener('error', () => {
+        image.remove();
+        imageWrap.append(window.SportBookingIcons.createIcon('stadium', 'text-4xl text-primary'));
+      }, { once: true });
       imageWrap.append(image);
     } else {
       imageWrap.append(window.SportBookingIcons.createIcon('stadium', 'text-4xl text-primary'));

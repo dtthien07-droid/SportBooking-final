@@ -106,6 +106,10 @@
       const image = makeElement('img', 'h-full w-full object-cover');
       image.src = imageUrl;
       image.alt = facility.name || '';
+      image.addEventListener('error', () => {
+        image.remove();
+        imageWrap.append(window.SportBookingIcons.createIcon('stadium', 'text-4xl text-primary'));
+      }, { once: true });
       imageWrap.append(image);
     } else {
       imageWrap.append(window.SportBookingIcons.createIcon('stadium', 'text-4xl text-primary'));

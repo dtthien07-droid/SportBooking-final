@@ -362,10 +362,7 @@
     row.setAttribute('data-status', model.displayStatus);
     setField('booking-code', model.bookingCode);
     setField('created-at', booking.created_at || '');
-    const initials = model.ownerName.split(/\s+/).filter(Boolean).map((part) => (
-      Array.from(part)[0]
-    )).slice(-2).join('').toLocaleUpperCase('vi');
-    const avatar = setField('owner-initials', initials);
+    const avatar = setField('owner-initials', '');
     const avatarClass = {
       pending: 'w-9 h-9 rounded-full bg-amber-50 text-amber-700 font-semibold flex items-center justify-center text-[12px] border border-amber-200 shrink-0',
       upcoming: 'w-9 h-9 rounded-full bg-emerald-50 text-[#087A45] font-semibold flex items-center justify-center text-[12px] border border-emerald-100 shrink-0',
@@ -376,7 +373,8 @@
       unknown: 'w-9 h-9 rounded-full bg-slate-100 text-[#475569] font-semibold flex items-center justify-center text-[12px] border border-slate-200 shrink-0'
     }[model.statusClass] || '';
     if (!avatarClass) throw new Error(`Không có kiểu hiển thị khách hàng ${model.statusClass}.`);
-    avatar.setAttribute('class', avatarClass);
+    avatar.setAttribute('class', `${avatarClass} sb-avatar-container`);
+    window.SportBookingAvatar.renderAvatar(avatar, model.ownerName, booking.owner?.avatar_url);
     setField('owner-name', model.ownerName);
     setField('owner-contact', owner.phone || model.ownerEmail);
     setField('venue', model.venue);

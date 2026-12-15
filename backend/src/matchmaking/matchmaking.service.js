@@ -1053,6 +1053,7 @@ function createMatchmakingService(repository, {
             full_name: request.opponent.full_name || null,
             skill_level: request.opponent.skill_level || null,
             gender: request.opponent.gender || null,
+            avatar_url: request.opponent.avatar_url || null,
             phone: typeof opponentContact?.phone === 'string' && opponentContact.phone.trim()
               ? opponentContact.phone.trim()
               : null,

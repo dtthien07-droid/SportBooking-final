@@ -6,6 +6,7 @@ require('dotenv').config({ path: path.resolve(__dirname, '..', '.env') });
 const { createApp } = require('./app');
 const { closePool, getPool } = require('./config/database');
 const { logDatabaseError } = require('./config/database-error-logger');
+const { checkRequiredAdminMigrations } = require('./config/required-admin-migrations');
 const { readExpirySweepInterval } = require('./matchmaking/match-schedule');
 const {
   readSlotDaysAhead,
@@ -21,6 +22,18 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) {
 
 const app = createApp({ pool: getPool() });
 const server = app.listen(port);
+checkRequiredAdminMigrations(getPool(), {
+  databaseName: process.env.DB_NAME,
+  logger: console
+})
+  .catch((error) => {
+    if (!logDatabaseError(error, {
+      module: 'admin',
+      operation: 'startupSchemaCheck'
+    })) {
+      console.error('[Admin schema] Startup schema check failed.', error);
+    }
+  });
 app.locals.matchmakingService.checkSchema()
   .then((schema) => {
     if (schema.tableExists && schema.missingColumns.length === 0) return;

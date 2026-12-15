@@ -303,6 +303,20 @@ test('admin page uses safe text rendering, local SVG icons, and the required con
   assert.match(headerScript, /sb-shared-header__admin-role', 'Quản trị viên'/);
 });
 
+test('booking period, refresh, and export controls align on a 44px baseline', () => {
+  const toolbarStart = html.indexOf('class="admin-booking-actions');
+  const exportIndex = html.indexOf('id="exportBookings"', toolbarStart);
+  const toolbarEnd = html.indexOf('</div>', exportIndex);
+  const toolbar = html.slice(toolbarStart, toolbarEnd);
+  const styles = fs.readFileSync(path.join(frontendRoot, 'admin', 'admin.css'), 'utf8');
+
+  assert.ok(toolbarStart >= 0 && exportIndex > toolbarStart && toolbarEnd > exportIndex);
+  assert.ok(toolbar.indexOf('id="dashboardPeriod"') < toolbar.indexOf('id="refreshBookings"'));
+  assert.ok(toolbar.indexOf('id="refreshBookings"') < exportIndex);
+  assert.match(styles, /\.admin-booking-actions\s*\{[^}]*display:\s*flex;[^}]*flex-wrap:\s*wrap;[^}]*align-items:\s*flex-end;/);
+  assert.match(styles, /\.admin-booking-actions\s+#dashboardPeriod[\s\S]*?#refreshBookings[\s\S]*?#exportBookings\s*\{[^}]*height:\s*44px;/);
+});
+
 test('admin shell creates the shared navigation without the system settings item', () => {
   const labels = [
     'Tổng quan',
@@ -370,6 +384,8 @@ test('user management uses the shared guarded shell, draft filters, and safe ren
   assert.match(usersHtml, /data-admin-sidebar/);
   assert.match(usersHtml, /id="userFilters"/);
   assert.match(usersHtml, /id="userLockModal"/);
+  assert.doesNotMatch(usersHtml, /Thêm người dùng mới/);
+  assert.match(usersHtml, /id="usersExport"[\s\S]*?Xuất báo cáo Excel/);
   assert.match(usersPageScript, /shell\.startPolling/);
   assert.match(usersPageScript, /function renderMockupUsers/);
   assert.match(usersPageScript, /data-admin-page-ellipsis/);
@@ -674,6 +690,7 @@ test('admin page retains mockup classes except for replaced header, icons, and r
   const pageClasses = classTokens(html);
   const intentionalOmissions = new Set([
     'animate-pulse',
+    'bg-[#E2E8F0]',
     'bg-emerald-500',
     'border-[#F1F5F9]',
     'border-r',
@@ -682,6 +699,7 @@ test('admin page retains mockup classes except for replaced header, icons, and r
     'gap-6',
     'h-16',
     'h-2',
+    'h-6',
     'h-screen',
     'hidden',
     'hover:bg-rose-50',
@@ -692,6 +710,7 @@ test('admin page retains mockup classes except for replaced header, icons, and r
     'material-symbols-outlined',
     'max-w-[1600px]',
     'md:block',
+    'md:self-auto',
     'mx-auto',
     'pl-[218px]',
     'pr-3',
@@ -702,6 +721,7 @@ test('admin page retains mockup classes except for replaced header, icons, and r
     'ring-2',
     'ring-white',
     'select-none',
+    'self-start',
     'shadow-[0_1px_2px_rgba(0,0,0,0.03)]',
     'sm:flex',
     'space-y-1',
@@ -721,6 +741,7 @@ test('admin page retains mockup classes except for replaced header, icons, and r
     'w-2',
     'w-64',
     'w-[218px]',
+    'w-px',
     'z-40',
     'z-30'
   ]);
@@ -829,7 +850,12 @@ test('booking row template renders all six admin display states without errors',
   const elements = { rowTemplate: null };
   const renderBookingRow = vm.runInNewContext(
     `(${pageScript.slice(functionStart, functionEnd).trim()})`,
-    { state: adminState, elements, openCancellation() {} }
+    {
+      state: adminState,
+      elements,
+      openCancellation() {},
+      window: { SportBookingAvatar: { renderAvatar() {} } }
+    }
   );
 
   for (const [index, item] of cases.entries()) {

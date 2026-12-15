@@ -86,7 +86,12 @@
     const rows = users.map((user) => {
       const row = document.createElement('tr');
       const identity = document.createElement('td');
-      identity.append(make('strong', user.full_name), make('span', user.email));
+      identity.append(
+        make('strong', user.full_name),
+        make('span', `Mã #${user.id}`),
+        make('span', `SĐT: ${user.phone || 'Chưa cập nhật'}`),
+        make('span', `Email: ${user.email || 'Chưa cập nhật'}`)
+      );
       row.append(identity);
       appendCell(row, `${user.role === 'ADMIN' ? 'Quản trị viên' : 'Người dùng'} · ${user.account_status === 'ACTIVE' ? 'Đang hoạt động' : 'Đã khóa'}`);
       appendCell(row, user.stats.total_bookings);
@@ -141,17 +146,21 @@
       const identityGroup = document.createElement('div');
       identityGroup.className = 'flex items-center gap-3';
       const fullName = String(user.full_name || 'Người dùng');
-      const avatar = make('span', fullName.slice(0, 1).toUpperCase());
+      const avatar = make('span');
       avatar.className = 'w-11 h-11 rounded-full bg-surface-container-high text-primary flex items-center justify-center font-bold';
+      window.SportBookingAvatar.renderAvatar(avatar, fullName, user.avatar_url);
       const details = document.createElement('div');
       details.className = 'flex flex-col min-w-0';
       const name = make('span', fullName);
       name.className = 'font-headline-sm text-body-lg font-semibold truncate text-on-surface';
       const email = make('span', user.email || '—');
       email.className = 'text-on-surface-variant text-[11px] truncate';
-      const idAndPhone = make('span', `${user.id}${user.phone ? ` · ${user.phone}` : ''}`);
-      idAndPhone.className = 'text-on-surface-variant font-label-md text-label-md truncate';
-      details.append(name, idAndPhone, email);
+      const memberCode = make('span', `Mã #${user.id}`);
+      memberCode.className = 'text-on-surface-variant text-[11px]';
+      const phone = make('span', `SĐT: ${user.phone || 'Chưa cập nhật'}`);
+      phone.className = 'text-on-surface-variant text-[11px]';
+      email.textContent = `Email: ${user.email || 'Chưa cập nhật'}`;
+      details.append(name, memberCode, phone, email);
       identityGroup.append(avatar, details);
       identity.append(identityGroup);
       row.append(identity);
@@ -162,9 +171,11 @@
       profileDetails.className = 'flex flex-col gap-1 min-w-0';
       const role = make('span', user.role === 'ADMIN' ? 'Quản trị viên' : 'Người dùng');
       role.className = 'font-medium text-on-surface truncate';
-      const unavailableProfile = make('span', 'Giới tính / trình độ: —');
-      unavailableProfile.className = 'text-[11px] text-on-surface-variant truncate';
-      profileDetails.append(role, unavailableProfile);
+      const gender = make('span', `Giới tính: ${user.gender_label || 'Chưa cập nhật'}`);
+      gender.className = 'text-[11px] text-on-surface-variant truncate';
+      const skillLevel = make('span', `Trình độ: ${user.skill_level_label || 'Chưa cập nhật'}`);
+      skillLevel.className = 'text-[11px] text-on-surface-variant truncate';
+      profileDetails.append(role, gender, skillLevel);
       profile.append(profileDetails);
       row.append(profile);
 

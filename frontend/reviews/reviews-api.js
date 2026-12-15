@@ -65,6 +65,47 @@
     });
   }
 
+  function uploadImage(reviewId, file, onProgress = () => {}) {
+    return new Promise((resolve, reject) => {
+      const request = new XMLHttpRequest();
+      request.open('POST', `/api/v1/reviews/${encodeURIComponent(reviewId)}/images`);
+      request.withCredentials = true;
+      request.setRequestHeader('content-type', file.type);
+      request.setRequestHeader('cache-control', 'no-store');
+      request.upload.addEventListener('progress', (event) => {
+        if (event.lengthComputable) onProgress(event.loaded / event.total);
+      });
+      request.addEventListener('load', () => {
+        let data;
+        try {
+          data = JSON.parse(request.responseText);
+        } catch {
+          reject(new Error('Máy chủ trả về phản hồi không hợp lệ.'));
+          return;
+        }
+        if (request.status < 200 || request.status >= 300) {
+          const error = new Error(data?.error?.message || 'Không thể tải ảnh đánh giá lên.');
+          error.status = request.status;
+          error.code = data?.error?.code;
+          reject(error);
+          return;
+        }
+        resolve(data);
+      });
+      request.addEventListener('error', () => {
+        reject(new Error('Không thể kết nối tới máy chủ. Vui lòng thử lại.'));
+      });
+      request.send(file);
+    });
+  }
+
+  function deleteImage(reviewId, imageId) {
+    return requestJson(
+      `/api/v1/reviews/${encodeURIComponent(reviewId)}/images/${encodeURIComponent(imageId)}`,
+      { method: 'DELETE' }
+    );
+  }
+
   function listAdmin(filters = {}) {
     const query = new URLSearchParams({ page: String(filters.page || 1), limit: String(filters.limit || 10) });
     if (filters.facility_id) query.set('facility_id', String(filters.facility_id));
@@ -81,5 +122,15 @@
     });
   }
 
-  return { getSummary, listPublic, getOwn, create, update, listAdmin, hide };
+  return {
+    getSummary,
+    listPublic,
+    getOwn,
+    create,
+    update,
+    uploadImage,
+    deleteImage,
+    listAdmin,
+    hide
+  };
 }));

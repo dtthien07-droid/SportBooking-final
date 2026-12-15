@@ -1,0 +1,2 @@
+ALTER TABLE users
+  ADD COLUMN avatar_url VARCHAR(1000) NULL DEFAULT NULL AFTER favorite_sport;

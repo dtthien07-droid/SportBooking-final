@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="/profile/profile.css">
   <script src="/shared/icons.js"></script>
   <script src="/shared/header-state.js" defer></script>
+  <script src="/shared/avatar.js" defer></script>
   <script src="/shared/header.js" defer></script>
   <script src="/shared/app.js" defer></script>
   <script src="/profile/profile-view.js" defer></script>
@@ -47,6 +48,23 @@
             <div class="profile-summary__avatar-wrap">
               <span class="profile-summary__avatar" data-profile-summary-avatar aria-hidden="true"></span>
             </div>
+            <section class="profile-avatar" aria-label="Ảnh đại diện">
+              <input data-avatar-input type="file" accept="image/*" hidden>
+              <button class="sb-btn sb-btn-outline profile-avatar__change" type="button" data-avatar-select>
+                Đổi ảnh
+              </button>
+              <button class="sb-btn sb-btn-primary profile-avatar__save" type="button" data-avatar-save hidden>
+                Lưu ảnh
+              </button>
+              <button class="sb-btn sb-btn-outline profile-avatar__delete" type="button" data-avatar-delete hidden>
+                Xóa ảnh
+              </button>
+              <div class="profile-avatar__dropzone" data-avatar-dropzone tabindex="0">
+                Kéo thả ảnh vào đây hoặc chọn ảnh từ thư viện / camera.
+              </div>
+              <progress class="profile-avatar__progress" data-avatar-progress max="100" value="0" hidden></progress>
+              <p class="profile-avatar__status" data-avatar-status role="status" aria-live="polite"></p>
+            </section>
             <h2 class="profile-summary__name" data-profile-summary-name></h2>
             <span class="profile-role-badge">
               <svg class="profile-icon" data-sb-icon="military_tech"></svg>
@@ -59,6 +77,20 @@
                   Số điện thoại
                 </dt>
                 <dd data-profile-summary-phone></dd>
+              </div>
+              <div class="profile-summary__detail">
+                <dt>
+                  <svg class="profile-icon profile-icon--small" data-sb-icon="wc"></svg>
+                  Giới tính
+                </dt>
+                <dd data-profile-summary-gender></dd>
+              </div>
+              <div class="profile-summary__detail">
+                <dt>
+                  <svg class="profile-icon profile-icon--small" data-sb-icon="military_tech"></svg>
+                  Trình độ
+                </dt>
+                <dd data-profile-summary-skill-level></dd>
               </div>
               <div class="profile-summary__detail">
                 <dt>
@@ -262,9 +294,6 @@
         </section>
       </div>
 
-      <footer class="sb-site-footer profile-footer">
-        <p>SportBooking · Đặt sân thể thao dễ dàng</p>
-      </footer>
     </div>
   </main>
 </body>

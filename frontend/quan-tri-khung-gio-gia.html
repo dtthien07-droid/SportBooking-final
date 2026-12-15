@@ -231,9 +231,9 @@
 </div>
 <!-- Action Buttons -->
 <div class="slots-page-actions flex items-center gap-space-sm flex-wrap">
-<button class="slots-page-action--soon px-space-md py-2.5 rounded-xl bg-surface-container-high hover:bg-surface-container-highest text-on-surface font-label-md text-label-md flex items-center gap-2 transition-all shadow-sm" type="button" disabled aria-label="Lịch sử đổi giá, sắp có">
+<button id="priceHistoryButton" class="px-space-md py-2.5 rounded-xl bg-surface-container-high hover:bg-surface-container-highest text-on-surface font-label-md text-label-md flex items-center gap-2 transition-all shadow-sm" type="button">
 <span class="material-symbols-outlined text-[18px]">history</span>
-<span>Lịch sử đổi giá <span class="admin-mockup-soon">Sắp có</span></span>
+<span>Lịch sử đổi giá</span>
 </button>
 <div class="slots-page-primary-actions">
 <button class="admin-export-btn bg-surface-container-high hover:bg-surface-container-highest text-on-surface font-label-md text-label-md transition-all shadow-sm" id="slotsExport" type="button" aria-label="Xuất báo cáo Excel">
@@ -931,6 +931,37 @@
         </button>
 </div>
 </div>
+</div>
+</div>
+<div id="priceHistoryModal" class="admin-modal" hidden>
+  <section class="admin-dialog admin-price-history-dialog" role="dialog" aria-modal="true" aria-labelledby="priceHistoryTitle">
+    <header class="admin-dialog__header">
+      <div><p class="admin-eyebrow">Giá sân</p><h2 id="priceHistoryTitle">Lịch sử đổi giá</h2></div>
+      <button id="priceHistoryClose" class="admin-dialog__close" type="button" aria-label="Đóng lịch sử giá">Đóng</button>
+    </header>
+    <div class="admin-dialog__body">
+      <form id="priceHistoryFilters" class="admin-price-history-filters">
+        <label>Cơ sở
+          <select id="priceHistoryFacility"><option value="">Tất cả cơ sở</option></select>
+        </label>
+        <label>Sân
+          <select id="priceHistoryCourt" disabled><option value="">Chọn cơ sở trước</option></select>
+        </label>
+        <label>Từ ngày<input id="priceHistoryFrom" type="date"></label>
+        <label>Đến ngày<input id="priceHistoryTo" type="date"></label>
+        <button class="admin-button admin-button--primary" type="submit">Lọc lịch sử</button>
+      </form>
+      <p id="priceHistoryStatus" role="status" aria-live="polite"></p>
+      <ol id="priceHistoryRows" class="admin-price-history-list"></ol>
+      <div class="admin-pagination">
+        <span id="priceHistoryPageLabel"></span>
+        <div class="admin-pagination__actions">
+          <button id="priceHistoryPrevious" class="admin-button admin-button--quiet" type="button">Trước</button>
+          <button id="priceHistoryNext" class="admin-button admin-button--quiet" type="button">Sau</button>
+        </div>
+      </div>
+    </div>
+  </section>
 </div>
 <!-- Notification Toast Container -->
 <div class="fixed bottom-6 right-6 z-50 transform translate-y-20 opacity-0 transition-all duration-300 pointer-events-none p-space-md rounded-xl bg-inverse-surface text-inverse-on-surface shadow-lg flex items-center gap-3" id="toast-message">

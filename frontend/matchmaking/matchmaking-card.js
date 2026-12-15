@@ -137,8 +137,17 @@
     const reference = Date.parse(serverTime);
     card.append(top);
 
-    card.append(makeNode('p', 'matchmaking-card__owner',
-      `Chủ trận: ${Format.shortName(request.owner_name)}`));
+    const owner = makeNode('div', 'matchmaking-card__owner');
+    owner.append(
+      window.SportBookingAvatar.createAvatar(
+        request.owner_name || 'Người chơi',
+        request.owner_avatar_url,
+        'matchmaking-card__avatar'
+      ),
+      makeNode('span', 'matchmaking-card__owner-name',
+        `Chủ trận: ${Format.shortName(request.owner_name)}`)
+    );
+    card.append(owner);
     card.append(makeNode('h3', 'matchmaking-card__facility', facilityName));
     if (courtName !== facilityName) {
       card.append(makeNode('p', 'matchmaking-card__court', courtName));

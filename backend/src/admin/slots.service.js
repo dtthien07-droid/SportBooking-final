@@ -54,6 +54,48 @@ function parsePrice(value, field) {
   return String(value);
 }
 
+function parseHistoryFilters(query) {
+  const allowedKeys = new Set(['facility_id', 'court_id', 'from', 'to', 'page', 'page_size']);
+  if (!query || typeof query !== 'object' || Array.isArray(query)
+      || Object.keys(query).some((key) => !allowedKeys.has(key))) {
+    throw failure(400, 'INVALID_QUERY', 'Bộ lọc lịch sử giá không hợp lệ.');
+  }
+  const parseFilterId = (value, field) => {
+    if (value === undefined || value === '') return null;
+    if (typeof value !== 'string' || !/^[1-9]\d*$/.test(value) || BigInt(value) > UINT64_MAX) {
+      throw failure(400, 'INVALID_QUERY', `${field} phải là số nguyên dương.`);
+    }
+    return value;
+  };
+  const parsePage = (value, fallback, field, maximum) => {
+    if (value === undefined) return fallback;
+    if (typeof value !== 'string' || !/^[1-9]\d*$/.test(value)) {
+      throw failure(400, 'INVALID_QUERY', `${field} phải là số nguyên dương.`);
+    }
+    const number = Number(value);
+    if (!Number.isSafeInteger(number) || number > maximum) {
+      throw failure(400, 'INVALID_QUERY', `${field} nằm ngoài phạm vi cho phép.`);
+    }
+    return number;
+  };
+  const from = query.from === undefined || query.from === ''
+    ? null : parseDate(query.from, 'from');
+  const to = query.to === undefined || query.to === ''
+    ? null : parseDate(query.to, 'to');
+  if (from && to && from > to) {
+    throw failure(400, 'INVALID_DATE_RANGE', 'Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.');
+  }
+  const pageSize = parsePage(query.page_size, 20, 'page_size', 50);
+  return {
+    facilityId: parseFilterId(query.facility_id, 'facility_id'),
+    courtId: parseFilterId(query.court_id, 'court_id'),
+    from,
+    to,
+    page: parsePage(query.page, 1, 'page', 10000000),
+    pageSize
+  };
+}
+
 function getDateRange(fromValue, toValue) {
   const from = parseDate(fromValue, 'from');
   const to = parseDate(toValue, 'to');
@@ -108,11 +150,11 @@ function createAdminSlotsService(pool) {
     if (!referenceRows.length) throw failure(404, 'COURT_NOT_FOUND', 'Không tìm thấy sân.');
     const facilityId = String(referenceRows[0].facility_id);
     const [facilityRows] = await connection.execute(
-      'SELECT id, is_active, opening_time, closing_time FROM facilities WHERE id = ? FOR UPDATE',
+      'SELECT id, name, is_active, opening_time, closing_time FROM facilities WHERE id = ? FOR UPDATE',
       [facilityId]
     );
     const [courtRows] = await connection.execute(
-      `SELECT id, facility_id, price_normal, price_peak, is_active, updated_at
+      `SELECT id, facility_id, name, price_normal, price_peak, is_active, updated_at
        FROM courts WHERE id = ? FOR UPDATE`,
       [courtId]
     );
@@ -123,6 +165,59 @@ function createAdminSlotsService(pool) {
   }
 
   return {
+    async listPriceHistory(query = {}) {
+      const filters = parseHistoryFilters(query);
+      const conditions = [];
+      const parameters = [];
+      if (filters.facilityId) {
+        conditions.push('facility_id = ?');
+        parameters.push(filters.facilityId);
+      }
+      if (filters.courtId) {
+        conditions.push('court_id = ?');
+        parameters.push(filters.courtId);
+      }
+      if (filters.from) {
+        conditions.push('changed_at >= ?');
+        parameters.push(`${filters.from} 00:00:00.000`);
+      }
+      if (filters.to) {
+        conditions.push('changed_at < DATE_ADD(?, INTERVAL 1 DAY)');
+        parameters.push(filters.to);
+      }
+      const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+      const [countRows] = await pool.execute(
+        `SELECT COUNT(*) AS total FROM price_history ${where}`,
+        parameters
+      );
+      const total = Number(countRows[0].total);
+      const offset = (filters.page - 1) * filters.pageSize;
+      const [rows] = await pool.execute(
+        `SELECT CAST(id AS CHAR) AS id, CAST(facility_id AS CHAR) AS facility_id,
+                CAST(court_id AS CHAR) AS court_id, facility_name, court_name,
+                price_type, CAST(old_price AS CHAR) AS old_price,
+                CAST(new_price AS CHAR) AS new_price,
+                DATE_FORMAT(changed_at, '%Y-%m-%dT%H:%i:%s.%fZ') AS changed_at,
+                DATE_FORMAT(applies_from, '%Y-%m-%d') AS applies_from,
+                DATE_FORMAT(applies_until, '%Y-%m-%d') AS applies_until,
+                changed_by_name
+         FROM price_history
+         ${where}
+         ORDER BY changed_at DESC, id DESC
+         LIMIT ${filters.pageSize} OFFSET ${offset}`,
+        parameters
+      );
+      return {
+        history: rows,
+        pagination: {
+          page: filters.page,
+          page_size: filters.pageSize,
+          total,
+          total_pages: Math.ceil(total / filters.pageSize)
+        }
+      };
+    },
+
     async listTimeSlots(rawCourtId, rawDate, rawFromDate, rawFrom, rawTo) {
       const bookingValidity = createAdminRepository.buildBookingValidityCondition('slot_booking');
       const courtId = parseId(rawCourtId);
@@ -493,6 +588,51 @@ function createAdminSlotsService(pool) {
             normal
           ]
         );
+        const changes = [];
+        if (normal !== String(court.price_normal)) {
+          changes.push({
+            priceType: 'NORMAL',
+            oldPrice: String(court.price_normal),
+            newPrice: normal
+          });
+        }
+        if (peak !== String(court.price_peak)) {
+          changes.push({
+            priceType: 'PEAK',
+            oldPrice: String(court.price_peak),
+            newPrice: peak
+          });
+        }
+        if (changes.length) {
+          const [adminRows] = await connection.execute(
+            'SELECT full_name FROM users WHERE id = ?',
+            [adminUserId]
+          );
+          if (!adminRows.length) {
+            throw failure(401, 'UNAUTHENTICATED', 'Không xác định được quản trị viên thực hiện thay đổi.');
+          }
+          for (const change of changes) {
+            await connection.execute(
+              `INSERT INTO price_history
+                 (facility_id, court_id, facility_name, court_name, price_type,
+                  old_price, new_price, changed_at, applies_from, applies_until,
+                  changed_by, changed_by_name)
+               VALUES (?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(3), ?, NULL, ?, ?)`,
+              [
+                String(court.facility_id),
+                courtId,
+                facility.name,
+                court.name,
+                change.priceType,
+                change.oldPrice,
+                change.newPrice,
+                today,
+                adminUserId,
+                adminRows[0].full_name
+              ]
+            );
+          }
+        }
         await writeAudit(connection, {
           adminUserId,
           action: 'COURT_PRICES_UPDATE',
@@ -501,7 +641,8 @@ function createAdminSlotsService(pool) {
           details: {
             price_normal: normal,
             price_peak: peak,
-            affected_slots: Number(result.affectedRows)
+            affected_slots: Number(result.affectedRows),
+            price_history_entries: changes.length
           }
         });
         return {
@@ -509,7 +650,8 @@ function createAdminSlotsService(pool) {
           price_normal: normal,
           price_peak: peak,
           dry_run: false,
-          affected_slots: Number(result.affectedRows)
+          affected_slots: Number(result.affectedRows),
+          price_history_entries: changes.length
         };
       });
     }

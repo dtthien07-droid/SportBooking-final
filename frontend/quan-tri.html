@@ -64,19 +64,18 @@
             <p class="text-[13px] text-[#64748B] mt-0.5">Theo dõi đơn đặt sân và xử lý hủy do sự cố vận hành.</p>
             <p class="text-[12px] text-[#64748B] mt-1">Kỳ thống kê theo ngày tạo đơn; Ngày chơi là bộ lọc riêng.</p>
           </div>
-          <div class="flex items-center gap-3 flex-wrap max-w-full self-start md:self-auto">
+          <div class="admin-booking-actions">
             <label class="flex flex-col gap-1 text-[11px] font-medium text-[#64748B]" for="dashboardPeriod">
               <span>Kỳ thống kê · ngày tạo đơn</span>
-              <select id="dashboardPeriod" name="range" class="h-10 min-w-[150px] px-3 rounded-lg bg-white border border-[#E2E8F0] text-[#1E293B] text-[13px] focus:outline-none focus:ring-1 focus:ring-[#087A45] focus:border-[#087A45]">
+              <select id="dashboardPeriod" name="range" class="min-w-[150px] px-3 rounded-lg bg-white border border-[#E2E8F0] text-[#1E293B] text-[13px] focus:outline-none focus:ring-1 focus:ring-[#087A45] focus:border-[#087A45]">
                 <option value="today">Hôm nay</option>
                 <option value="7d" selected>7 ngày</option>
                 <option value="30d">30 ngày</option>
               </select>
             </label>
-            <button id="refreshBookings" class="h-10 px-4 rounded-lg bg-white border border-[#E2E8F0] hover:bg-[#F8FAFC] text-[#1E293B] text-[13px] font-medium flex items-center gap-2 shadow-sm transition" type="button">
+            <button id="refreshBookings" class="px-4 rounded-lg bg-white border border-[#E2E8F0] hover:bg-[#F8FAFC] text-[#1E293B] text-[13px] font-medium flex items-center gap-2 shadow-sm transition" type="button">
               <svg class="w-[18px] h-[18px] text-[#64748B]" data-sb-icon="sync"></svg><span>Tải lại dữ liệu</span>
             </button>
-            <div class="h-6 w-px bg-[#E2E8F0]" aria-hidden="true"></div>
             <button id="exportBookings" class="admin-export-btn bg-[#087A45] hover:bg-[#066337] text-white text-[13px] font-semibold shadow-sm transition" type="button">
               <svg class="admin-export-btn__icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4"/></svg><span data-export-label>Xuất dữ liệu Excel</span>
             </button>

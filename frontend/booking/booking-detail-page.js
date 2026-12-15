@@ -63,6 +63,7 @@
     matchDeadline: document.getElementById('matchDeadline'),
     matchRelaxDeadline: document.getElementById('matchRelaxDeadline'),
     matchOpponent: document.getElementById('matchOpponent'),
+    matchOpponentAvatar: document.getElementById('matchOpponentAvatar'),
     matchMessageDetail: document.getElementById('matchMessageDetail'),
     matchCode: document.getElementById('matchCode'),
     matchContribution: document.getElementById('matchContribution'),
@@ -341,6 +342,7 @@
     elements.radarCodeRow.hidden = true;
     elements.radarOpponentLink.hidden = true;
     elements.radarOpponentLink.href = '#';
+    elements.matchOpponentAvatar.hidden = true;
     elements.matchCriteriaLabel.hidden = false;
     elements.matchCriteriaSummary.hidden = false;
     elements.matchRelaxedChip.hidden = true;
@@ -506,6 +508,12 @@
           ? `Giới tính: ${MatchFormat.genderLabel(matchRequest.opponent.gender)}`
           : null
       ].filter(Boolean).join(' · '));
+      window.SportBookingAvatar.renderAvatar(
+        elements.matchOpponentAvatar,
+        matchRequest.opponent?.full_name || 'Người chơi',
+        matchRequest.opponent?.avatar_url
+      );
+      elements.matchOpponentAvatar.hidden = false;
       setText(elements.matchMessageDetail, matchRequest.message || 'Không có lời nhắn.');
       setText(elements.matchCode, matchRequest.match_code || '--');
       setText(elements.matchContribution, formatMoney(matchRequest.contribution_amount));

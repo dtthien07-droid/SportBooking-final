@@ -40,6 +40,22 @@ test('dashboard uses the shared admin guard and API-backed mockup regions', () =
   assert.doesNotMatch(dashboardHtml, /Theo dữ liệu API|data-admin-revenue-total/);
 });
 
+test('dashboard period tabs and Excel export share an aligned responsive action row', () => {
+  const actionsStart = dashboardHtml.indexOf('class="dashboard-period-actions"');
+  const actionsEnd = dashboardHtml.indexOf('<!-- ROW 1:', actionsStart);
+  const actions = dashboardHtml.slice(actionsStart, actionsEnd);
+  const tabsIndex = actions.indexOf('data-admin-range="today"');
+  const exportIndex = actions.indexOf('id="dashboardExport"');
+  const styles = fs.readFileSync(path.join(frontendRoot, 'admin', 'admin.css'), 'utf8');
+
+  assert.ok(actionsStart >= 0 && actionsEnd > actionsStart);
+  assert.ok(tabsIndex >= 0 && exportIndex > tabsIndex);
+  assert.match(styles, /\.dashboard-period-actions\s*\{[^}]*display:\s*flex;[^}]*flex-wrap:\s*wrap;[^}]*align-items:\s*center;/);
+  assert.match(styles, /\.dashboard-period-tabs\s*\{[^}]*box-sizing:\s*border-box;[^}]*height:\s*40px;/);
+  assert.match(styles, /\.dashboard-period-actions\s+\.admin-export-btn\s*\{[^}]*height:\s*40px;/);
+  assert.match(dashboardPage, /api\.exportDashboard\(elements\.range\.value, \{/);
+});
+
 test('dashboard separates current and period matchmaking metrics', () => {
   assert.match(dashboardHtml, /TÌM ĐỐI &amp; GHÉP KÈO/);
   assert.match(dashboardHtml, /Hiện tại/);

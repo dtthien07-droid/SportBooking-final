@@ -146,12 +146,15 @@ test('facility listing, summary, and deletion follow lifecycle rules over HTTP',
       openingTime = '06:00',
       closingTime = '19:00',
       isActive = true,
-      withCourt = true
+      withCourt = true,
+      hotline = '+84 912 345 678',
+      address = 'Địa chỉ kiểm thử'
     } = {}) {
       const body = {
         name,
-        address: 'Địa chỉ kiểm thử',
+        address,
         district: 'Quận kiểm thử',
+        hotline,
         opening_time: openingTime,
         closing_time: closingTime,
         is_active: isActive,
@@ -270,6 +273,240 @@ test('facility listing, summary, and deletion follow lifecycle rules over HTTP',
         (facility) => facility.is_active && facility.active_court_count > 0
       ).length;
       assert.equal(afterBody.pagination.total, eligibleAdminCount);
+    });
+
+    await t.test('facility creation rejects duplicate normalized name and address', async () => {
+      const name = `Duplicate facility ${crypto.randomUUID()}`;
+      const address = '  12   Đường Kiểm Thử  ';
+      const first = await createFacility(name, { address });
+      assert.equal(first.response.status, 201);
+      const created = await first.response.json();
+      facilityIds.push(String(created.id));
+
+      const duplicate = await createFacility(`  ${name.toUpperCase()}  `, {
+        address: '12 Đường Kiểm Thử'
+      });
+      assert.equal(duplicate.response.status, 409);
+      const error = (await duplicate.response.json()).error;
+      assert.equal(error.code, 'FACILITY_NAME_ADDRESS_CONFLICT');
+
+      const second = await createFacility(`Unique facility ${crypto.randomUUID()}`, {
+        address: 'Địa chỉ thứ hai'
+      });
+      assert.equal(second.response.status, 201);
+      const secondCreated = await second.response.json();
+      facilityIds.push(String(secondCreated.id));
+      const secondDetail = await request(
+        `/api/v1/admin/facilities/${secondCreated.id}`,
+        'GET',
+        undefined,
+        admin.cookie
+      );
+      const secondFacility = (await secondDetail.json()).facility;
+      const updateDuplicate = await request(
+        `/api/v1/admin/facilities/${secondCreated.id}`,
+        'PATCH',
+        {
+          expected_updated_at: secondFacility.updated_at,
+          name: name.toUpperCase(),
+          address: '12 Đường Kiểm Thử'
+        },
+        admin.cookie
+      );
+      assert.equal(updateDuplicate.status, 409);
+      assert.equal((await updateDuplicate.json()).error.code, 'FACILITY_NAME_ADDRESS_CONFLICT');
+    });
+
+    await t.test('facility creation requires a valid hotline', async () => {
+      const { response } = await createFacility(
+        `Invalid hotline facility ${crypto.randomUUID()}`,
+        { hotline: 'abcdefgh' }
+      );
+      assert.equal(response.status, 400);
+      assert.equal((await response.json()).error.code, 'INVALID_INPUT');
+    });
+
+    await t.test('facility image upload enforces admin access and verifies image bytes', async () => {
+      const forbidden = await request(
+        '/api/v1/admin/facility-images/upload',
+        'POST',
+        { invalid: true },
+        user.cookie
+      );
+      assert.equal(forbidden.status, 403);
+
+      const invalid = await fetch(`${baseUrl}/api/v1/admin/facility-images/upload`, {
+        method: 'POST',
+        headers: { cookie: admin.cookie, 'content-type': 'image/png' },
+        body: Buffer.from('not really a png')
+      });
+      assert.equal(invalid.status, 400);
+      assert.equal((await invalid.json()).error.code, 'INVALID_IMAGE');
+    });
+
+    await t.test('facility images and map coordinates save and appear in customer APIs', async () => {
+      const name = `Images and map ${crypto.randomUUID()}`;
+      const imageUrl = `/uploads/facilities/facility-${crypto.randomUUID()}.png`;
+      const nextImageUrl = `/uploads/facilities/facility-${crypto.randomUUID()}.webp`;
+      const created = await request('/api/v1/admin/facilities', 'POST', {
+        name,
+        address: 'Địa chỉ có bản đồ',
+        district: 'Quận kiểm thử',
+        opening_time: '06:00',
+        closing_time: '19:00',
+        hotline: '+84 912 345 678',
+        latitude: 10.762622,
+        longitude: 106.660172,
+        images: [
+          { url: imageUrl, sort_order: 0, is_cover: true },
+          { url: nextImageUrl, sort_order: 1, is_cover: false }
+        ],
+        courts: [{
+          name: `Sân ${name}`,
+          sport_type: 'BADMINTON',
+          price_normal: 120000,
+          price_peak: 150000
+        }]
+      }, admin.cookie);
+      assert.equal(created.status, 201);
+      const { id } = await created.json();
+      facilityIds.push(String(id));
+
+      const detail = await request(`/api/v1/admin/facilities/${id}`, 'GET', undefined, admin.cookie);
+      assert.equal(detail.status, 200);
+      const { facility, courts } = await detail.json();
+      assert.equal(facility.latitude, 10.762622);
+      assert.equal(facility.longitude, 106.660172);
+      assert.deepEqual(facility.images, [{
+        url: imageUrl, sort_order: 0, is_cover: true
+      }, {
+        url: nextImageUrl, sort_order: 1, is_cover: false
+      }]);
+      assert.equal(facility.image_url, imageUrl);
+
+      const publicDetail = await request(`/api/v1/facilities/${id}`, 'GET', undefined, admin.cookie);
+      assert.equal(publicDetail.status, 200);
+      const publicBody = await publicDetail.json();
+      assert.equal(publicBody.facility.latitude, 10.762622);
+      assert.deepEqual(publicBody.facility.images, facility.images);
+      assert.equal(publicBody.facility.image_url, imageUrl);
+
+      const publicList = await request(
+        `/api/v1/facilities?q=${encodeURIComponent(name)}&page_size=50`,
+        'GET',
+        undefined,
+        admin.cookie
+      );
+      assert.equal(publicList.status, 200);
+      assert.equal((await publicList.json()).facilities[0].image_url, imageUrl);
+
+      const adminList = await request(
+        `/api/v1/admin/facilities?q=${encodeURIComponent(name)}&page_size=50`,
+        'GET',
+        undefined,
+        admin.cookie
+      );
+      assert.equal(adminList.status, 200);
+      assert.equal((await adminList.json()).facilities[0].image_url, imageUrl);
+
+      const changeCover = await request(`/api/v1/admin/facilities/${id}`, 'PATCH', {
+        expected_updated_at: facility.updated_at,
+        images: [
+          { url: imageUrl, sort_order: 0, is_cover: false },
+          { url: nextImageUrl, sort_order: 1, is_cover: true }
+        ]
+      }, admin.cookie);
+      assert.equal(changeCover.status, 200);
+      const changedDetail = await request(
+        `/api/v1/admin/facilities/${id}`,
+        'GET',
+        undefined,
+        admin.cookie
+      );
+      const changedFacility = (await changedDetail.json()).facility;
+      assert.equal(changedFacility.image_url, nextImageUrl);
+
+      const changedPublicList = await request(
+        `/api/v1/facilities?q=${encodeURIComponent(name)}&page_size=50`,
+        'GET',
+        undefined,
+        admin.cookie
+      );
+      assert.equal(
+        (await changedPublicList.json()).facilities[0].image_url,
+        nextImageUrl
+      );
+      const changedAdminList = await request(
+        `/api/v1/admin/facilities?q=${encodeURIComponent(name)}&page_size=50`,
+        'GET',
+        undefined,
+        admin.cookie
+      );
+      assert.equal(
+        (await changedAdminList.json()).facilities[0].image_url,
+        nextImageUrl
+      );
+
+      const deleteCover = await request(`/api/v1/admin/facilities/${id}`, 'PATCH', {
+        expected_updated_at: changedFacility.updated_at,
+        images: [{ url: imageUrl, sort_order: 0, is_cover: true }]
+      }, admin.cookie);
+      assert.equal(deleteCover.status, 200);
+      const nextCoverPublic = await request(
+        `/api/v1/facilities/${id}`,
+        'GET',
+        undefined,
+        admin.cookie
+      );
+      assert.equal((await nextCoverPublic.json()).facility.image_url, imageUrl);
+      const afterCoverDelete = await request(
+        `/api/v1/admin/facilities/${id}`,
+        'GET',
+        undefined,
+        admin.cookie
+      );
+      const afterCoverDeleteFacility = (await afterCoverDelete.json()).facility;
+
+      const malformedCoordinates = await request(`/api/v1/admin/facilities/${id}`, 'PATCH', {
+        expected_updated_at: afterCoverDeleteFacility.updated_at,
+        latitude: 91,
+        longitude: 106
+      }, admin.cookie);
+      assert.equal(malformedCoordinates.status, 400);
+      assert.equal((await malformedCoordinates.json()).error.details.field, 'latitude');
+
+      const tooManyImages = await request(`/api/v1/admin/facilities/${id}`, 'PATCH', {
+        expected_updated_at: afterCoverDeleteFacility.updated_at,
+        images: Array.from({ length: 7 }, (_, index) => ({
+          url: `/uploads/facilities/facility-${crypto.randomUUID()}.png`,
+          sort_order: index,
+          is_cover: index === 0
+        }))
+      }, admin.cookie);
+      assert.equal(tooManyImages.status, 400);
+      assert.equal((await tooManyImages.json()).error.details.field, 'images');
+
+      const deleteAllImages = await request(`/api/v1/admin/facilities/${id}`, 'PATCH', {
+        expected_updated_at: afterCoverDeleteFacility.updated_at,
+        images: []
+      }, admin.cookie);
+      assert.equal(deleteAllImages.status, 200);
+      const emptyPublicDetail = await request(
+        `/api/v1/facilities/${id}`,
+        'GET',
+        undefined,
+        admin.cookie
+      );
+      assert.equal((await emptyPublicDetail.json()).facility.image_url, null);
+      const emptyAdminList = await request(
+        `/api/v1/admin/facilities?q=${encodeURIComponent(name)}&page_size=50`,
+        'GET',
+        undefined,
+        admin.cookie
+      );
+      assert.equal((await emptyAdminList.json()).facilities[0].image_url, null);
+
+      assert.ok(courts.length > 0);
     });
 
     await t.test('a facility with no courts stays in admin but is not public', async () => {

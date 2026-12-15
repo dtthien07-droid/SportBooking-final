@@ -77,6 +77,8 @@ test('shared report workbook escapes formula-leading user cells and never export
     full_name: `${prefix}formula-${index}`,
     email: `user-${index}@example.test`,
     phone: '+84900000000',
+    gender: ['FEMALE', 'MALE', null, 'OTHER'][index],
+    skill_level: ['INTERMEDIATE', 'BEGINNER', null, 'GOOD'][index],
     account_status: index % 2 ? 'ADMIN_LOCKED' : 'ACTIVE',
     created_at: '2026-11-15T00:00:00.000Z',
     password_hash: 'must-not-be-exported',
@@ -95,9 +97,14 @@ test('shared report workbook escapes formula-leading user cells and never export
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.load(result.buffer);
   const sheet = workbook.getWorksheet('Người dùng');
+  assert.deepEqual(sheet.getRow(1).values.slice(1), [
+    'Mã', 'Họ tên', 'Email', 'SĐT', 'Giới tính', 'Trình độ', 'Trạng thái', 'Ngày tham gia'
+  ]);
   prefixes.forEach((prefix, index) => {
     assert.equal(sheet.getCell(index + 2, 2).value, `'${prefix}formula-${index}`);
   });
+  assert.deepEqual(sheet.getRow(2).values.slice(5, 7), ['Nữ', 'Trung bình']);
+  assert.deepEqual(sheet.getRow(4).values.slice(5, 7), ['Chưa cập nhật', 'Chưa cập nhật']);
   for (const worksheet of workbook.worksheets) {
     worksheet.eachRow((row) => row.eachCell((cell) => {
       assert.notEqual(cell.value, 'must-not-be-exported');

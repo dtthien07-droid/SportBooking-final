@@ -57,6 +57,19 @@
     return node;
   };
 
+  function loadAvatarComponent() {
+    if (window.SportBookingAvatar) return Promise.resolve();
+    return new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = '/shared/avatar.js';
+      script.onload = () => window.SportBookingAvatar
+        ? resolve()
+        : reject(new Error('Avatar component failed to initialize.'));
+      script.onerror = () => reject(new Error('Avatar component could not load.'));
+      document.head.append(script);
+    });
+  }
+
   const iconPaths = {
     menu: 'M4 6h16M4 12h16M4 18h16',
     close: 'M6 6l12 12M18 6 6 18',
@@ -309,6 +322,7 @@
     refreshHeaderNotifications(header, !document.querySelector('.sb-shared-header__popover')?.hidden);
     notificationPollTimer = window.setInterval(() => {
       refreshHeaderNotifications(header, !document.querySelector('.sb-shared-header__popover')?.hidden);
+      refreshHeaderUser();
     }, CUSTOMER_HEADER_POLL_INTERVAL_MS);
   }
 
@@ -654,8 +668,10 @@
       identity.setAttribute('aria-label', 'Mở hồ sơ cá nhân');
     }
     const sourceName = String(user.fullName || user.email || '').trim();
-    const initials = sourceName.split(/\s+/).slice(-2).map((part) => part[0] || '').join('').toLocaleUpperCase('vi');
-    identity.append(element('span', 'sb-shared-header__avatar', initials));
+    const avatar = element('span', 'sb-shared-header__avatar');
+    avatar.setAttribute('aria-hidden', 'true');
+    window.SportBookingAvatar.renderAvatar(avatar, sourceName, user.avatarUrl);
+    identity.append(avatar);
     const userDetails = element('span', 'sb-shared-header__user');
     userDetails.append(
       element('span', 'sb-shared-header__name', user.fullName || user.email || '')
@@ -723,6 +739,46 @@
     );
   }
 
+  function applyCurrentUser(user) {
+    if (!user || String(user.id) !== String(window.SportBookingCurrentUser?.id)) return;
+    window.SportBookingCurrentUser = user;
+    const identity = document.querySelector('.sb-shared-header__identity');
+    const avatar = identity?.querySelector('.sb-shared-header__avatar');
+    const name = identity?.querySelector('.sb-shared-header__name');
+    if (avatar) {
+      window.SportBookingAvatar.renderAvatar(
+        avatar,
+        user.fullName || user.email || '',
+        user.avatarUrl
+      );
+    }
+    if (name) name.textContent = user.fullName || user.email || '';
+    window.dispatchEvent(new CustomEvent('sportbooking:user-profile-refreshed', {
+      detail: user
+    }));
+  }
+
+  async function refreshHeaderUser() {
+    try {
+      const response = await fetch('/api/v1/auth/me', {
+        credentials: 'same-origin',
+        cache: 'no-store'
+      });
+      if (!response.ok) return;
+      const result = await response.json();
+      applyCurrentUser(result.user);
+    } catch (error) {
+      window.console?.warn('Không thể làm mới ảnh đại diện trên thanh điều hướng.', {
+        code: error?.code || 'PROFILE_REFRESH_FAILED',
+        status: Number(error?.status) || 0
+      });
+    }
+  }
+
+  window.addEventListener('sportbooking:profile-updated', (event) => {
+    applyCurrentUser(event.detail);
+  });
+
   function initializeHeader() {
     return fetch('/api/v1/auth/me', { credentials: 'same-origin', cache: 'no-store' })
       .then(async (response) => {
@@ -788,19 +844,26 @@
   }
 
   window.SportBookingHeaderReady = new Promise((resolve) => {
-    if (window.SportBookingNotificationState) {
-      initializeHeader().then(resolve);
-      return;
-    }
-    const script = document.createElement('script');
-    script.src = '/notifications/notifications-state.js';
-    script.onload = () => initializeHeader().then(resolve);
-    script.onerror = () => {
-      const message = element('p', 'sb-shared-header__error', 'Không thể tải thông báo. Hãy tải lại trang.');
+    loadAvatarComponent().then(() => {
+      if (window.SportBookingNotificationState) {
+        initializeHeader().then(resolve);
+        return;
+      }
+      const script = document.createElement('script');
+      script.src = '/notifications/notifications-state.js';
+      script.onload = () => initializeHeader().then(resolve);
+      script.onerror = () => {
+        const message = element('p', 'sb-shared-header__error', 'Không thể tải thông báo. Hãy tải lại trang.');
+        message.setAttribute('role', 'alert');
+        mount.replaceChildren(message);
+        resolve(null);
+      };
+      document.head.append(script);
+    }).catch(() => {
+      const message = element('p', 'sb-shared-header__error', 'Không thể tải ảnh đại diện. Hãy tải lại trang.');
       message.setAttribute('role', 'alert');
       mount.replaceChildren(message);
       resolve(null);
-    };
-    document.head.append(script);
+    });
   });
 })();

@@ -194,18 +194,20 @@
                                 <div class="flex items-center justify-between">
                                     <label class="text-sm font-semibold text-on-surface flex items-center gap-space-xs">
                                         <svg class="text-primary text-xl" data-sb-icon="wc"></svg>
-                                        <span>Giới tính <span class="text-error">*</span></span>
+                                        <span>Giới tính (không bắt buộc)</span>
                                     </label>
-                                    <span class="text-xs text-on-surface-variant">Tìm đối</span>
+                                    <button class="text-xs text-primary underline" data-clear-choice="gender" type="button">
+                                        Chưa cập nhật
+                                    </button>
                                 </div>
-                                <div class="grid grid-cols-3 gap-space-md" id="genderGroup">
-                                    <label class="gender-card cursor-pointer relative flex flex-col items-center justify-center p-space-md rounded-xl transition-all hover:bg-surface-container-high select-none bg-surface-container-lowest shadow-md border border-primary/20" data-value="MALE">
-                                        <input checked class="sr-only" name="gender" type="radio" value="MALE">
+                                <div class="grid grid-cols-2 sm:grid-cols-3 gap-space-md" id="genderGroup">
+                                    <label class="gender-card cursor-pointer relative flex flex-col items-center justify-center p-space-md rounded-xl transition-all hover:bg-surface-container-high select-none bg-surface-container-low shadow-sm border border-transparent" data-value="MALE">
+                                        <input class="sr-only" name="gender" type="radio" value="MALE">
                                         <div class="w-12 h-12 rounded-full flex items-center justify-center bg-surface mb-space-xs transition-all text-primary">
                                             <svg class="text-2xl" data-sb-icon="male"></svg>
                                         </div>
                                         <span class="text-sm text-on-surface font-semibold">Nam</span>
-                                        <span class="check-indicator absolute top-2 right-2 w-5 h-5 rounded-full bg-primary text-on-primary flex items-center justify-center text-xs">
+                                        <span class="check-indicator hidden absolute top-2 right-2 w-5 h-5 rounded-full bg-primary text-on-primary flex items-center justify-center text-xs">
                                             <svg class="text-sm font-bold" data-sb-icon="check"></svg>
                                         </span>
                                     </label>
@@ -273,12 +275,16 @@
 
                                 <!-- Trình độ -->
                                 <div class="flex flex-col gap-space-xs">
-                                    <div class="flex items-center justify-between">
-                                        <span class="text-sm font-semibold text-on-surface">Trình độ thực tế của bạn:</span>
-                                        <span class="text-xs text-primary font-medium flex items-center gap-1">
+                                    <div class="flex items-center justify-between gap-space-sm">
+                                        <span class="text-sm font-semibold text-on-surface">Trình độ thực tế của bạn (không bắt buộc):</span>
+                                        <div class="flex items-center gap-space-sm">
+                                          <span class="text-xs text-primary font-medium flex items-center gap-1">
                                             <svg class="text-sm" data-sb-icon="verified"></svg>
                                             Đánh giá trung thực để có trận đấu chất lượng
-                                        </span>
+                                          </span>
+                                          <button class="text-xs text-primary underline whitespace-nowrap"
+                                            data-clear-choice="skill_level" type="button">Chưa cập nhật</button>
+                                        </div>
                                     </div>
 
                                     <div class="grid grid-cols-1 md:grid-cols-3 gap-space-md" id="levelGroup">
@@ -310,28 +316,28 @@
                                         </label>
 
                                         <!-- Level 2: Trung bình -->
-                                        <label class="level-card cursor-pointer relative p-space-md rounded-xl bg-surface-container-lowest shadow-md transition-all flex flex-col justify-between select-none active-level border border-primary/20" data-level="intermediate">
-                                            <input checked class="sr-only" name="skill_level" type="radio" value="INTERMEDIATE">
+                                        <label class="level-card cursor-pointer relative p-space-md rounded-xl bg-surface hover:bg-surface-container-high transition-all shadow-sm flex flex-col justify-between select-none border border-transparent" data-level="intermediate">
+                                            <input class="sr-only" name="skill_level" type="radio" value="INTERMEDIATE">
                                             <div class="flex flex-col gap-space-xs">
                                                 <div class="flex items-center justify-between">
-                                                    <div class="w-10 h-10 rounded-xl bg-primary-container text-on-primary flex items-center justify-center level-icon shadow-sm">
+                                                    <div class="w-10 h-10 rounded-xl bg-surface-container-highest flex items-center justify-center text-on-surface-variant level-icon">
                                                         <svg  data-sb-icon="bolt"></svg>
                                                     </div>
-                                                    <span class="px-2 py-0.5 rounded text-[11px] font-bold text-on-primary-container bg-primary-container uppercase">Intermediate</span>
+                                                    <span class="px-2 py-0.5 rounded text-[11px] font-bold text-on-surface-variant bg-surface-container-highest uppercase">Intermediate</span>
                                                 </div>
                                                 <div class="mt-space-xs">
-                                                    <h4 class="text-base font-bold text-primary">Trung bình</h4>
+                                                    <h4 class="text-base font-bold text-on-surface">Trung bình</h4>
                                                     <p class="text-xs text-on-surface mt-1 leading-relaxed">
                                                         Nắm vững luật đấu, chuyền bóng/đánh cầu ổn định, duy trì nhịp độ trận đấu phong trào tốt.
                                                     </p>
                                                 </div>
                                             </div>
-                                            <div class="mt-space-md pt-space-xs flex items-center justify-between text-xs text-on-surface border-t border-gray-100/60">
-                                                <span class="flex items-center gap-1 text-primary font-medium">
+                                            <div class="mt-space-md pt-space-xs flex items-center justify-between text-xs text-on-surface-variant border-t border-gray-100/60">
+                                                <span class="flex items-center gap-1">
                                                     <svg class="text-base" data-sb-icon="groups"></svg> Kèo phong trào
                                                 </span>
-                                                <span class="select-badge w-6 h-6 rounded-full bg-primary text-on-primary flex items-center justify-center">
-                                                    <svg class="text-sm" data-sb-icon="check"></svg>
+                                                <span class="select-badge w-6 h-6 rounded-full bg-surface-container text-on-surface-variant flex items-center justify-center">
+                                                    <svg class="text-sm" data-sb-icon="radio_button_unchecked"></svg>
                                                 </span>
                                             </div>
                                         </label>
@@ -352,6 +358,7 @@
                                                         Kỹ chiến thuật bài bản, phản xạ sắc bén, thể lực dồi dào, thường xuyên tham gia giải đấu cọ xát.
                                                     </p>
                                                 </div>
+                                                <p class="text-xs text-on-surface-variant">Để trống hoặc chọn “Chưa cập nhật” nếu bạn chưa muốn cung cấp.</p>
                                             </div>
                                             <div class="mt-space-md pt-space-xs flex items-center justify-between text-xs text-on-surface-variant border-t border-gray-100/60">
                                                 <span class="flex items-center gap-1">

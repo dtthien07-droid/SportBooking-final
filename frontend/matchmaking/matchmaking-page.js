@@ -222,11 +222,16 @@
       card.append(historyElement('p', 'text-sm font-bold text-slate-800', request.match_code));
     }
     if (request.partner_name) {
-      card.append(historyElement(
-        'p',
-        'text-sm text-slate-700',
-        `Đối tác: ${Format.shortName(request.partner_name)}`
-      ));
+      const partner = historyElement('div', 'flex items-center gap-2 text-sm text-slate-700');
+      partner.append(
+        window.SportBookingAvatar.createAvatar(
+          request.partner_name,
+          request.partner_avatar_url,
+          'matchmaking-card__avatar'
+        ),
+        historyElement('span', '', `Đối tác: ${Format.shortName(request.partner_name)}`)
+      );
+      card.append(partner);
     }
     const link = historyElement(
       'a',

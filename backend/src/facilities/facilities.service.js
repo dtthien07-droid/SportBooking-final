@@ -93,12 +93,13 @@ function formatFacility(row) {
     opening_time: formatTime(row.opening_time),
     closing_time: formatTime(row.closing_time),
     hotline: row.hotline,
-    latitude: row.latitude,
-    longitude: row.longitude,
+    latitude: row.latitude === null || row.latitude === undefined ? null : Number(row.latitude),
+    longitude: row.longitude === null || row.longitude === undefined ? null : Number(row.longitude),
     map_url: row.map_url,
     description: row.description,
     amenities: JSON.parse(row.amenities),
     image_url: row.image_url,
+    images: row.images || [],
     sports,
     sport: sports[0] || null,
     sport_name: sports.map((sport) => SPORT_NAMES.get(sport) || sport).join(', '),
@@ -203,6 +204,10 @@ function createFacilitiesService(repository, { matchmakingService = null } = {})
           opening_time: formatTime(result.facility.opening_time),
           closing_time: formatTime(result.facility.closing_time),
           amenities: JSON.parse(result.facility.amenities),
+          latitude: result.facility.latitude === null || result.facility.latitude === undefined
+            ? null : Number(result.facility.latitude),
+          longitude: result.facility.longitude === null || result.facility.longitude === undefined
+            ? null : Number(result.facility.longitude),
           is_active: Number(result.facility.is_active) === 1
         },
         courts: result.courts.map((court) => formatCourt({

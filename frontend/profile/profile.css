@@ -152,6 +152,46 @@ body[data-page="profile"] .sb-profile-layout {
   color: var(--profile-primary);
   font-size: 2rem;
   font-weight: 700;
+  overflow: hidden;
+  position: relative;
+}
+
+.profile-avatar {
+  display: grid;
+  justify-items: center;
+  gap: var(--sb-space-xs);
+  margin: 0 0 var(--sb-space-md);
+}
+
+.profile-avatar__dropzone {
+  width: 100%;
+  padding: 0.6rem 0.75rem;
+  border: 1px dashed #9ca3af;
+  border-radius: 0.75rem;
+  color: #475569;
+  font-size: 0.75rem;
+  text-align: center;
+  cursor: pointer;
+}
+
+.profile-avatar__dropzone:focus,
+.profile-avatar__dropzone.is-dragging {
+  outline: 2px solid #00873a;
+  outline-offset: 2px;
+  background: #f0fdf4;
+}
+
+.profile-avatar__progress {
+  width: 100%;
+  height: 0.5rem;
+  accent-color: #00873a;
+}
+
+.profile-avatar__status {
+  min-height: 1rem;
+  color: #475569;
+  font-size: 0.75rem;
+  text-align: center;
 }
 
 .profile-summary__name {
@@ -417,11 +457,6 @@ body[data-page="profile"] .sb-profile-layout {
 
 .profile-save-button:disabled {
   cursor: wait;
-}
-
-.profile-footer {
-  margin-top: var(--sb-space-xl);
-  padding-top: var(--sb-space-md);
 }
 
 @media (max-width: 900px) {

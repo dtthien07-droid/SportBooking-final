@@ -67,10 +67,92 @@ function createReviewsRepository(pool) {
     return rows[0] || null;
   }
 
+  async function listReviewImagesByReviewIds(reviewIds) {
+    const ids = [...new Set(reviewIds.map((id) => String(id)))];
+    if (ids.length === 0) return [];
+    const placeholders = ids.map(() => '?').join(', ');
+    const [rows] = await pool.execute(
+      `SELECT id, review_id, url, image_order, created_at
+       FROM review_images
+       WHERE review_id IN (${placeholders})
+       ORDER BY review_id, image_order, id`,
+      ids
+    );
+    return rows;
+  }
+
   return {
     withTransaction,
     findBookingForReview,
     findReviewByBooking,
+    listReviewImagesByReviewIds,
+
+    async findReviewForImages(connection, reviewId) {
+      const [rows] = await connection.execute(
+        `SELECT id, user_id, status
+         FROM reviews
+         WHERE id = ?
+         FOR UPDATE`,
+        [reviewId]
+      );
+      return rows[0] || null;
+    },
+
+    async countReviewImages(connection, reviewId) {
+      const [rows] = await connection.execute(
+        `SELECT COUNT(*) AS image_count
+         FROM review_images
+         WHERE review_id = ?`,
+        [reviewId]
+      );
+      return Number(rows[0].image_count);
+    },
+
+    async insertReviewImage(connection, { reviewId, url, imageOrder }) {
+      const [result] = await connection.execute(
+        `INSERT INTO review_images (review_id, url, image_order, created_at)
+         VALUES (?, ?, ?, UTC_TIMESTAMP(3))`,
+        [reviewId, url, imageOrder]
+      );
+      const [rows] = await connection.execute(
+        `SELECT id, review_id, url, image_order, created_at
+         FROM review_images
+         WHERE id = ?`,
+        [result.insertId]
+      );
+      return rows[0];
+    },
+
+    async findReviewImageForUpdate(connection, reviewId, imageId) {
+      const [rows] = await connection.execute(
+        `SELECT ri.id, ri.review_id, ri.url, ri.image_order, ri.created_at,
+                r.user_id, r.status AS review_status
+         FROM review_images AS ri
+         INNER JOIN reviews AS r ON r.id = ri.review_id
+         WHERE ri.review_id = ? AND ri.id = ?
+         FOR UPDATE`,
+        [reviewId, imageId]
+      );
+      return rows[0] || null;
+    },
+
+    async deleteReviewImage(connection, reviewId, imageId) {
+      await connection.execute('DELETE FROM review_images WHERE id = ?', [imageId]);
+      const [rows] = await connection.execute(
+        `SELECT id
+         FROM review_images
+         WHERE review_id = ?
+         ORDER BY image_order, id
+         FOR UPDATE`,
+        [reviewId]
+      );
+      for (let index = 0; index < rows.length; index += 1) {
+        await connection.execute(
+          'UPDATE review_images SET image_order = ? WHERE id = ?',
+          [index + 1, rows[index].id]
+        );
+      }
+    },
 
     async getOwnReview({ bookingId, userId }) {
       const [rows] = await pool.execute(
@@ -187,8 +269,12 @@ function createReviewsRepository(pool) {
       const total = Number(countRows[0].total);
       const offset = (page - 1) * limit;
       const [rows] = await pool.execute(
-        `        SELECT r.id, r.rating, r.comment, r.created_at, r.updated_at,
-               CASE WHEN r.is_anonymous = TRUE THEN 'Người chơi ẩn danh' ELSE u.full_name END AS reviewer_name
+        `        SELECT r.id, r.rating, r.comment, r.is_anonymous,
+               r.created_at, r.updated_at,
+               CASE WHEN r.is_anonymous = TRUE
+                 THEN 'Người chơi ẩn danh' ELSE u.full_name END AS reviewer_name,
+               CASE WHEN r.is_anonymous = TRUE THEN NULL ELSE u.avatar_url END
+                 AS reviewer_avatar_url
          FROM reviews AS r
          INNER JOIN users AS u ON u.id = r.user_id
          WHERE r.court_id = ? AND r.status = 'VISIBLE'

@@ -6,6 +6,7 @@ const path = require('node:path');
 const test = require('node:test');
 const Format = require('../matchmaking/matchmaking-format.js');
 const { createCard } = require('../matchmaking/matchmaking-card.js');
+const Avatar = require('../shared/avatar.js');
 
 class FakeNode {
   constructor(tagName) {
@@ -15,6 +16,7 @@ class FakeNode {
     this.children = [];
     this.attributes = new Map();
     this.listeners = new Map();
+    this.parentNode = null;
     this.disabled = false;
     this.classList = {
       add: (name) => {
@@ -26,7 +28,13 @@ class FakeNode {
   }
 
   append(...nodes) {
+    nodes.forEach((node) => { node.parentNode = this; });
     this.children.push(...nodes);
+  }
+
+  replaceChildren(...nodes) {
+    this.children = [];
+    this.append(...nodes);
   }
 
   setAttribute(name, value) {
@@ -35,6 +43,13 @@ class FakeNode {
 
   addEventListener(name, listener) {
     this.listeners.set(name, listener);
+  }
+
+  remove() {
+    if (this.parentNode) {
+      this.parentNode.children = this.parentNode.children.filter((node) => node !== this);
+      this.parentNode = null;
+    }
   }
 }
 
@@ -48,11 +63,16 @@ function setupDom() {
   const originalDocument = global.document;
   global.window = {
     SportBookingMatchmakingFormat: Format,
+    SportBookingAvatar: Avatar,
     setInterval() { return 1; },
     clearInterval() {}
   };
   global.document = {
-    createElement(tagName) { return new FakeNode(tagName); }
+    createElement(tagName) {
+      const node = new FakeNode(tagName);
+      node.ownerDocument = global.document;
+      return node;
+    }
   };
   return () => {
     global.window = originalWindow;
@@ -67,6 +87,7 @@ function request(canJoin) {
     can_join: canJoin,
     sport_type: 'BADMINTON',
     owner_name: 'Lâm Thị Lan',
+    owner_avatar_url: '/uploads/avatars/avatar-owner.png',
     facility_name: 'Cơ sở Cầu Giấy',
     court_name: 'Sân 1',
     service_date: '2026-12-20',
@@ -81,7 +102,7 @@ function request(canJoin) {
   };
 }
 
-test('shared card renders a plain owner label and a single eligible status row', () => {
+test('shared card renders the owner avatar and a single eligible status row', () => {
   const restore = setupDom();
   try {
     const card = createCard(request(true), {
@@ -95,13 +116,17 @@ test('shared card renders a plain owner label and a single eligible status row',
     const status = nodes.filter((node) => node.className.includes('matchmaking-card__eligibility'));
     const actions = nodes.find((node) => node.className === 'matchmaking-card__actions');
 
-    assert.equal(owner.textContent, 'Chủ trận: Lan L.');
+    const ownerName = owner.children.find((node) => node.className === 'matchmaking-card__owner-name');
+    const ownerAvatar = owner.children.find((node) => node.className.includes('matchmaking-card__avatar'));
+    assert.equal(ownerName.textContent, 'Chủ trận: Lan L.');
+    assert.equal(ownerAvatar.children.find((node) => node.tagName === 'img').src,
+      '/uploads/avatars/avatar-owner.png');
     assert.equal(status.length, 1);
     assert.equal(status[0].textContent, 'Đủ điều kiện ghép đối theo yêu cầu');
     assert.equal(actions.children.length, 2);
     assert.match(actions.children[0].className, /matchmaking-card__action--detail/);
     assert.match(actions.children[1].className, /matchmaking-card__action--join/);
-    assert.doesNotMatch(nodes.map((node) => node.className).join(' '), /avatar|creator-frame/i);
+    assert.doesNotMatch(nodes.map((node) => node.className).join(' '), /creator-frame/i);
 
     const stylesheet = fs.readFileSync(
       path.join(__dirname, '..', 'matchmaking', 'matchmaking.css'),

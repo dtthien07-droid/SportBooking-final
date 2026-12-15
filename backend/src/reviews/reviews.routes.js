@@ -2,7 +2,11 @@
 
 const express = require('express');
 
-function createReviewsRouter({ reviewsService, requireAuth, requireAdmin }) {
+function createReviewsRouter({
+  reviewsService,
+  requireAuth,
+  requireAdmin
+}) {
   const router = express.Router();
 
   router.get('/courts/:id/reviews/summary', async (request, response) => {
@@ -37,6 +41,36 @@ function createReviewsRouter({ reviewsService, requireAuth, requireAdmin }) {
       request.body
     ));
   });
+
+  router.post(
+    '/reviews/:reviewId/images',
+    requireAuth,
+    express.raw({ type: 'image/*', limit: '5mb' }),
+    async (request, response) => {
+      response.set('Cache-Control', 'no-store');
+      response.status(201).json(await reviewsService.addReviewImage(
+        request.auth.user,
+        request.params.reviewId,
+        {
+          contentType: request.get('content-type'),
+          bytes: request.body
+        }
+      ));
+    }
+  );
+
+  router.delete(
+    '/reviews/:reviewId/images/:imageId',
+    requireAuth,
+    async (request, response) => {
+      response.set('Cache-Control', 'no-store');
+      response.json(await reviewsService.deleteReviewImage(
+        request.auth.user,
+        request.params.reviewId,
+        request.params.imageId
+      ));
+    }
+  );
 
   router.get('/admin/reviews', requireAuth, requireAdmin, async (request, response) => {
     response.set('Cache-Control', 'no-store');

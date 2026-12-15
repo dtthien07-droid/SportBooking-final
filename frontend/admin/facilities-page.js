@@ -32,6 +32,7 @@
     next: document.getElementById('nextFacilitiesPage'),
     exportButton: document.getElementById('facilitiesExport'),
     exportStatus: document.getElementById('facilitiesExportStatus'),
+    drawerAdd: document.getElementById('open-drawer-btn'),
     add: document.getElementById('addFacility'),
     dialog: document.getElementById('facilityDialog'),
     title: document.getElementById('facilityDialogTitle'),
@@ -40,6 +41,17 @@
     drawerTitle: document.querySelector('#facility-drawer h2'),
     drawerSave: document.getElementById('save-facility-drawer-btn'),
     drawerSaveLabel: document.querySelector('#save-facility-drawer-btn span:last-child'),
+    preview: document.getElementById('previewFacility'),
+    previewBackdrop: document.getElementById('facilityPreviewBackdrop'),
+    previewClose: document.getElementById('closeFacilityPreview'),
+    imageInput: document.getElementById('facilityImageFiles'),
+    imageDropzone: document.getElementById('facilityImageDropzone'),
+    imageGallery: document.getElementById('facilityImageGallery'),
+    imageStatus: document.getElementById('facilityImageStatus'),
+    map: document.getElementById('facilityMap'),
+    mapStatus: document.getElementById('facilityMapStatus'),
+    latitude: document.getElementById('facilityLatitude'),
+    longitude: document.getElementById('facilityLongitude'),
     form: document.getElementById('facilityForm'),
     formError: document.getElementById('facilityFormError'),
     courtsSection: document.getElementById('facilityCourts'),
@@ -101,6 +113,12 @@
     avg_fill_rate_percent: 0
   };
   let currentFacility = null;
+  let currentCourts = [];
+  let facilityImages = [];
+  let leafletMap = null;
+  let facilityMarker = null;
+  let geocodeTimeout = null;
+  let geocodeSequence = 0;
   let polling = null;
   let pageCount = 1;
   let requestId = 0;
@@ -119,6 +137,115 @@
     const element = document.createElement(tag);
     element.textContent = text;
     return element;
+  }
+
+  function buildFacilityThumbnail(facility) {
+    const wrap = node('div');
+    wrap.className = 'w-14 h-14 rounded-xl overflow-hidden shrink-0 bg-surface-container-high flex items-center justify-center';
+    const showPlaceholder = () => {
+      wrap.replaceChildren(window.SportBookingIcons.createIcon('stadium', 'text-primary'));
+    };
+    const url = facilityState.resolveFacilityCover(facility.images, facility.image_url);
+    if (!url) {
+      showPlaceholder();
+      return wrap;
+    }
+    const image = document.createElement('img');
+    image.src = url;
+    image.alt = '';
+    image.className = 'w-full h-full object-cover';
+    image.addEventListener('error', showPlaceholder, { once: true });
+    wrap.append(image);
+    return wrap;
+  }
+
+  function initializeFacilityMap() {
+    if (!window.L) {
+      el.mapStatus.textContent = 'Không tải được thư viện bản đồ. Có thể nhập tọa độ thủ công.';
+      return false;
+    }
+    if (!leafletMap) {
+      leafletMap = window.L.map(el.map, { scrollWheelZoom: false })
+        .setView([10.762622, 106.660172], 12);
+      window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution: '&copy; OpenStreetMap contributors'
+      }).addTo(leafletMap);
+      leafletMap.on('click', (event) => {
+        updateFacilityCoordinates(event.latlng.lat, event.latlng.lng, 'Đã đặt marker thủ công.');
+      });
+    }
+    window.requestAnimationFrame(() => leafletMap.invalidateSize());
+    return true;
+  }
+
+  function updateFacilityCoordinates(latitude, longitude, message = '') {
+    const lat = Number(latitude);
+    const lon = Number(longitude);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)
+        || lat < -90 || lat > 90 || lon < -180 || lon > 180) return false;
+    el.latitude.value = lat.toFixed(7);
+    el.longitude.value = lon.toFixed(7);
+    if (initializeFacilityMap()) {
+      const position = [lat, lon];
+      leafletMap.setView(position, Math.max(leafletMap.getZoom(), 15));
+      if (!facilityMarker) {
+        facilityMarker = window.L.marker(position, { draggable: true }).addTo(leafletMap);
+        facilityMarker.on('dragend', () => {
+          const point = facilityMarker.getLatLng();
+          updateFacilityCoordinates(point.lat, point.lng, 'Đã tinh chỉnh vị trí thủ công.');
+        });
+      } else {
+        facilityMarker.setLatLng(position);
+      }
+    }
+    if (message) el.mapStatus.textContent = message;
+    return true;
+  }
+
+  async function geocodeFacilityAddress(address, sequence) {
+    el.mapStatus.textContent = 'Đang tìm vị trí theo địa chỉ...';
+    try {
+      const result = await api.geocodeFacilityAddress(address);
+      if (sequence !== geocodeSequence) return;
+      if (!result.found) {
+        el.mapStatus.textContent = 'Không tìm thấy địa chỉ. Hãy bấm bản đồ hoặc nhập tọa độ thủ công.';
+        return;
+      }
+      updateFacilityCoordinates(
+        result.latitude,
+        result.longitude,
+        `Đã định vị: ${result.display_name || 'vị trí theo địa chỉ'}. Có thể kéo marker để tinh chỉnh.`
+      );
+    } catch (error) {
+      if (sequence === geocodeSequence) {
+        el.mapStatus.textContent = error.message || 'Không thể tìm tọa độ lúc này. Có thể đặt marker thủ công.';
+      }
+    }
+  }
+
+  function scheduleFacilityGeocode(address, delay = 800) {
+    window.clearTimeout(geocodeTimeout);
+    const sequence = ++geocodeSequence;
+    const value = address.trim();
+    if (value.length < 5) {
+      el.mapStatus.textContent = 'Nhập địa chỉ chi tiết để tìm vị trí trên bản đồ.';
+      return;
+    }
+    geocodeTimeout = window.setTimeout(() => geocodeFacilityAddress(value, sequence), delay);
+  }
+
+  function setFacilityCoordinateInputs(latitude, longitude) {
+    el.latitude.value = latitude === null || latitude === undefined ? '' : String(latitude);
+    el.longitude.value = longitude === null || longitude === undefined ? '' : String(longitude);
+    if (latitude !== null && latitude !== undefined
+        && longitude !== null && longitude !== undefined) {
+      updateFacilityCoordinates(latitude, longitude, 'Đã tải tọa độ đã lưu.');
+    } else {
+      initializeFacilityMap();
+      facilityMarker?.remove();
+      facilityMarker = null;
+    }
   }
 
   function setAdminView(view, { updateUrl = true } = {}) {
@@ -267,7 +394,7 @@
   function createReviewRowsMessage(message) {
     const row = document.createElement('tr');
     const cell = node('td', message);
-    cell.colSpan = 8;
+    cell.colSpan = 9;
     cell.className = 'py-8 px-space-md text-center text-on-surface-variant';
     row.append(cell);
     return row;
@@ -286,6 +413,24 @@
       const rating = window.SportBookingFormat.formatFacilityRating(review.rating);
       appendReviewCell(row, rating === null ? '—' : `${rating}/5`, 'whitespace-nowrap');
       appendReviewCell(row, review.comment || 'Không có nhận xét', 'max-w-[360px] whitespace-pre-wrap break-words');
+      const images = appendReviewCell(row, '', 'min-w-[140px]');
+      const imageGrid = node('div', '');
+      imageGrid.className = 'flex flex-wrap gap-1';
+      (review.images || []).forEach((image, index) => {
+        const link = node('a', '');
+        link.href = image.url;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.setAttribute('aria-label', `Xem ảnh đánh giá ${index + 1} kích thước lớn`);
+        const thumbnail = node('img', '');
+        thumbnail.src = image.url;
+        thumbnail.alt = `Ảnh đánh giá ${index + 1}`;
+        thumbnail.loading = 'lazy';
+        thumbnail.className = 'h-12 w-12 rounded-md object-cover';
+        link.append(thumbnail);
+        imageGrid.append(link);
+      });
+      images.append(imageGrid);
       appendReviewCell(row, formatReviewDate(review.created_at), 'whitespace-nowrap');
       appendReviewCell(
         row,
@@ -415,13 +560,22 @@
     const rows = facilities.map((facility) => {
       const row = document.createElement('tr');
       const identity = node('td');
-      identity.append(node('strong', facility.name), node('span', `${facility.address} · ${facility.district}`));
+      const identityGroup = node('div');
+      identityGroup.className = 'flex items-center gap-3';
+      const details = node('div');
+      details.className = 'flex flex-col min-w-0';
+      details.append(
+        node('strong', facility.name),
+        node('span', `${facility.address} · ${facility.district}`)
+      );
+      identityGroup.append(buildFacilityThumbnail(facility), details);
       if (facilityState.buildFacilityRowModel(facility).no_courts) {
         const noCourts = node('span', 'Chưa có sân');
         noCourts.className = 'admin-facility-empty-courts';
         noCourts.setAttribute('data-no-courts', '');
-        identity.append(noCourts);
+        details.append(noCourts);
       }
+      identity.append(identityGroup);
       row.append(identity);
       const hours = facility.opening_time && facility.closing_time
         ? `${facilityState.formatHours(facility.opening_time)} - ${facilityState.formatHours(facility.closing_time)}`
@@ -511,18 +665,7 @@
       identity.className = 'py-4 px-space-md';
       const identityGroup = document.createElement('div');
       identityGroup.className = 'flex items-center gap-3';
-      const image = node('div');
-      image.className = 'w-14 h-14 rounded-xl bg-surface-container-high shrink-0 flex items-center justify-center';
-      if (facility.image_url) {
-        const img = document.createElement('img');
-        img.src = facility.image_url;
-        img.alt = '';
-        img.className = 'w-full h-full rounded-xl object-cover';
-        image.append(img);
-      } else {
-        const icon = window.SportBookingIcons.createIcon('stadium', 'text-primary');
-        image.append(icon);
-      }
+      const image = buildFacilityThumbnail(facility);
       const details = document.createElement('div');
       details.className = 'flex flex-col min-w-0';
       const name = node('span', facility.name);
@@ -757,7 +900,121 @@
     }
   }
 
-  function readDrawerFacilityForm() {
+  function revokeFacilityImagePreviews() {
+    for (const image of facilityImages) {
+      if (image.previewUrl?.startsWith('blob:')) URL.revokeObjectURL(image.previewUrl);
+    }
+    facilityImages = [];
+  }
+
+  function renderFacilityImages() {
+    const cards = facilityImages.map((image, index) => {
+      const card = node('article');
+      card.className = 'admin-facility-image';
+      const thumbnail = node('img');
+      thumbnail.src = image.previewUrl || image.url;
+      thumbnail.alt = image.is_cover ? 'Ảnh bìa cơ sở' : `Ảnh cơ sở ${index + 1}`;
+      thumbnail.addEventListener('error', () => {
+        thumbnail.replaceWith(window.SportBookingIcons.createIcon('stadium', 'text-primary'));
+      }, { once: true });
+      card.append(thumbnail);
+      if (image.progress !== undefined && image.progress < 100) {
+        const progress = document.createElement('progress');
+        progress.max = 100;
+        progress.value = image.progress;
+        progress.setAttribute('aria-label', `Tải ảnh ${index + 1}: ${image.progress}%`);
+        card.append(progress);
+      }
+      const status = node('p', image.status || (image.url ? 'Đã tải lên' : 'Sẵn sàng tải lên khi lưu'));
+      status.className = 'px-2 text-body-sm text-on-surface-variant';
+      card.append(status);
+      const actions = document.createElement('div');
+      actions.className = 'admin-facility-image__actions';
+      const cover = node('button', image.is_cover ? 'Ảnh bìa' : 'Chọn ảnh bìa');
+      cover.type = 'button';
+      cover.disabled = Boolean(image.is_cover || pending);
+      cover.addEventListener('click', () => {
+        facilityImages.forEach((entry, entryIndex) => { entry.is_cover = entryIndex === index; });
+        renderFacilityImages();
+      });
+      actions.append(cover);
+      for (const [direction, label] of [[-1, 'Lên'], [1, 'Xuống']]) {
+        const move = node('button', label);
+        move.type = 'button';
+        move.disabled = Boolean(pending || index + direction < 0
+          || index + direction >= facilityImages.length);
+        move.addEventListener('click', () => {
+          const target = index + direction;
+          [facilityImages[index], facilityImages[target]] = [facilityImages[target], facilityImages[index]];
+          renderFacilityImages();
+        });
+        actions.append(move);
+      }
+      const remove = node('button', 'Xóa ảnh');
+      remove.type = 'button';
+      remove.disabled = pending;
+      remove.addEventListener('click', () => {
+        const [removed] = facilityImages.splice(index, 1);
+        if (removed.previewUrl?.startsWith('blob:')) URL.revokeObjectURL(removed.previewUrl);
+        if (removed.is_cover && facilityImages.length) facilityImages[0].is_cover = true;
+        renderFacilityImages();
+      });
+      actions.append(remove);
+      card.append(actions);
+      return card;
+    });
+    el.imageGallery.replaceChildren(...cards);
+  }
+
+  async function addFacilityImageFiles(files) {
+    const selected = [...files];
+    if (!selected.length) return;
+    const available = Math.max(0, 6 - facilityImages.length);
+    const accepted = selected.slice(0, available);
+    const errors = [];
+    for (const file of accepted) {
+      try {
+        await facilityState.validateFacilityImageFile(file);
+        facilityImages.push({
+          file,
+          previewUrl: URL.createObjectURL(file),
+          is_cover: facilityImages.length === 0,
+          progress: 0,
+          status: 'Chờ tải lên'
+        });
+      } catch (error) {
+        errors.push(`${file.name || 'Ảnh'}: ${error.message}`);
+      }
+    }
+    if (selected.length > accepted.length) errors.push('Chỉ được tải tối đa 6 ảnh.');
+    el.imageStatus.textContent = errors.join(' ') || `${facilityImages.length} / 6 ảnh đã chọn.`;
+    renderFacilityImages();
+  }
+
+  async function uploadPendingFacilityImages() {
+    for (const image of facilityImages) {
+      if (!image.file || image.url) continue;
+      image.status = 'Đang tải lên...';
+      renderFacilityImages();
+      try {
+        const result = await api.uploadFacilityImage(image.file, (progress) => {
+          image.progress = progress;
+          renderFacilityImages();
+        });
+        image.url = result.url;
+        image.file = null;
+        image.progress = 100;
+        image.status = 'Đã tải lên';
+        renderFacilityImages();
+      } catch (error) {
+        image.status = 'Tải lên thất bại';
+        renderFacilityImages();
+        throw error;
+      }
+    }
+  }
+
+  function collectDrawerFacilityFormValues() {
     const values = {};
     for (const field of document.querySelectorAll('[data-facility-field]')) {
       values[field.dataset.facilityField] = field.value;
@@ -780,10 +1037,17 @@
     values.description = currentFacility?.description || '';
     values.rules = currentFacility?.rules || '';
     values.is_active = currentFacility?.is_active !== false;
+    values.latitude = el.latitude.value;
+    values.longitude = el.longitude.value;
     if (!values.closing_time && currentFacility?.closing_time) {
       values.closing_time = currentFacility.closing_time.slice(0, 5);
     }
-    return facilityState.normalizeFacilityForm(values);
+    return values;
+  }
+
+  function readDrawerFacilityForm({ requireHotline = !currentFacility } = {}) {
+    const values = collectDrawerFacilityFormValues();
+    return facilityState.normalizeFacilityForm(values, { requireHotline });
   }
 
   function readFirstCourtForm() {
@@ -795,6 +1059,91 @@
       description: '',
       is_active: true
     });
+  }
+
+  function showFacilityPreview() {
+    const values = collectDrawerFacilityFormValues();
+    const cover = facilityState.resolveFacilityCover(facilityImages, null);
+    const coverElement = document.getElementById('facilityPreviewCover');
+    const coverPlaceholder = document.getElementById('facilityPreviewCoverPlaceholder');
+    coverElement.hidden = !cover;
+    coverPlaceholder.hidden = Boolean(cover);
+    coverElement.onerror = () => {
+      coverElement.hidden = true;
+      coverPlaceholder.hidden = false;
+    };
+    if (cover) coverElement.src = cover;
+    const galleryItems = facilityImages.map((image, index) => {
+      const thumbnail = node('img');
+      thumbnail.src = image.previewUrl || image.url;
+      thumbnail.alt = image.is_cover ? 'Ảnh bìa' : `Ảnh cơ sở ${index + 1}`;
+      thumbnail.addEventListener('error', () => {
+        thumbnail.replaceWith(window.SportBookingIcons.createIcon('stadium', 'text-primary'));
+      }, { once: true });
+      return thumbnail;
+    });
+    document.getElementById('facilityPreviewGallery').replaceChildren(...galleryItems);
+    document.getElementById('facilityPreviewName').textContent = values.name || 'Tên cơ sở';
+    document.getElementById('facilityPreviewAddress').textContent = values.address || 'Địa chỉ';
+    document.getElementById('facilityPreviewHours').textContent =
+      `Giờ hoạt động: ${values.opening_time || '—'} - ${values.closing_time || '—'}`;
+    document.getElementById('facilityPreviewHotline').textContent =
+      `Hotline: ${values.hotline || '—'}`;
+    const amenities = values.amenities.split(/\r?\n/).map((value) => value.trim()).filter(Boolean);
+    document.getElementById('facilityPreviewAmenities').replaceChildren(
+      ...(amenities.length ? amenities : ['Chưa cập nhật']).map((value) => node('li', value))
+    );
+    const courts = currentCourts.map((court) => ({ ...court }));
+    if (!currentFacility) {
+      courts.push({
+        name: document.getElementById('firstCourtName').value,
+        sport_type: document.getElementById('firstCourtSport').value,
+        price_normal: document.getElementById('firstCourtNormalPrice').value,
+        price_peak: document.getElementById('firstCourtPeakPrice').value
+      });
+    } else if (!el.courtForm.hidden) {
+      const draftCourt = {
+        id: el.courtForm.dataset.courtId,
+        name: document.getElementById('courtName').value,
+        sport_type: document.getElementById('courtSport').value,
+        price_normal: document.getElementById('courtNormalPrice').value,
+        price_peak: document.getElementById('courtPeakPrice').value
+      };
+      const existingIndex = courts.findIndex((court) => String(court.id) === draftCourt.id);
+      if (existingIndex < 0) courts.push(draftCourt);
+      else courts[existingIndex] = draftCourt;
+    }
+    const formatDraftPrice = (value) => /^\d+$/.test(String(value))
+      ? formatMoney(Number(value))
+      : '—';
+    document.getElementById('facilityPreviewPrices').replaceChildren(
+      ...(courts.length ? courts : [{ name: 'Chưa có sân', price_normal: '', price_peak: '' }])
+        .map((court) => node('li', `${court.name || 'Sân'} · ${formatDraftPrice(court.price_normal)} / ${formatDraftPrice(court.price_peak)}`))
+    );
+    document.getElementById('facilityPreviewPolicy').textContent =
+      values.cancellation_policy || 'Chưa có chính sách riêng.';
+    const latitude = Number(el.latitude.value);
+    const longitude = Number(el.longitude.value);
+    const map = document.getElementById('facilityPreviewMap');
+    const mapStatus = document.getElementById('facilityPreviewMapStatus');
+    if (el.latitude.value && el.longitude.value
+        && Number.isFinite(latitude) && Number.isFinite(longitude)
+        && Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180) {
+      const delta = 0.008;
+      const params = new URLSearchParams({
+        bbox: `${longitude - delta},${latitude - delta},${longitude + delta},${latitude + delta}`,
+        layer: 'mapnik',
+        marker: `${latitude},${longitude}`
+      });
+      map.src = `https://www.openstreetmap.org/export/embed.html?${params.toString()}`;
+      map.hidden = false;
+      mapStatus.textContent = 'Vị trí theo tọa độ trong bản nháp.';
+    } else {
+      map.removeAttribute('src');
+      map.hidden = true;
+      mapStatus.textContent = 'Chưa có vị trí bản đồ.';
+    }
+    el.previewBackdrop.hidden = false;
   }
 
   function clearFacilityErrors() {
@@ -823,8 +1172,14 @@
     el.formError.hidden = true;
     el.courtForm.hidden = true;
     document.getElementById('newFacilityCourtFields').hidden = Boolean(id);
+    revokeFacilityImagePreviews();
+    window.clearTimeout(geocodeTimeout);
+    geocodeSequence += 1;
+    setFacilityCoordinateInputs(null, null);
     if (!id) {
       currentFacility = null;
+      currentCourts = [];
+      document.querySelector('[data-facility-field="hotline"]').required = true;
       el.drawerTitle.textContent = 'Thêm / Chỉnh sửa cơ sở thể thao';
       fillDrawerFacility({
         name: '', address: '', district: '', opening_time: '', closing_time: '',
@@ -835,17 +1190,42 @@
       document.getElementById('firstCourtSport').value = 'BADMINTON';
       document.getElementById('firstCourtNormalPrice').value = '';
       document.getElementById('firstCourtPeakPrice').value = '';
+      el.mapStatus.textContent = 'Nhập địa chỉ để tìm vị trí trên bản đồ.';
+      el.imageStatus.textContent = '';
+      renderFacilityImages();
       el.drawerBackdrop.hidden = false;
+      initializeFacilityMap();
       document.querySelector('[data-facility-field="name"]').focus();
       return true;
     }
     try {
       const result = await api.getAdminFacility(id);
       currentFacility = result.facility;
+      currentCourts = result.courts;
+      document.querySelector('[data-facility-field="hotline"]').required = false;
       el.drawerTitle.textContent = 'Thêm / Chỉnh sửa cơ sở thể thao';
       fillDrawerFacility(result.facility);
       renderCourts(result.courts);
+      facilityImages = (result.facility.images || (result.facility.image_url ? [{
+        url: result.facility.image_url,
+        sort_order: 0,
+        is_cover: true
+      }] : [])).map((image) => ({
+        url: image.url,
+        previewUrl: image.url,
+        is_cover: Boolean(image.is_cover),
+        progress: 100,
+        status: 'Đã lưu'
+      }));
+      renderFacilityImages();
+      el.imageStatus.textContent = `${facilityImages.length} / 6 ảnh đã lưu.`;
+      setFacilityCoordinateInputs(result.facility.latitude, result.facility.longitude);
       el.drawerBackdrop.hidden = false;
+      initializeFacilityMap();
+      if (result.facility.latitude === null || result.facility.latitude === undefined
+          || result.facility.longitude === null || result.facility.longitude === undefined) {
+        scheduleFacilityGeocode(result.facility.address, 0);
+      }
       document.querySelector('[data-facility-field="name"]').focus();
       return true;
     } catch (error) {
@@ -1145,6 +1525,14 @@
       const facilityName = values.name;
       pending = true;
       el.drawerSave.disabled = true;
+      el.drawerSaveLabel.textContent = 'Đang tải ảnh...';
+      await uploadPendingFacilityImages();
+      values.images = facilityImages.map((image, index) => ({
+        url: image.url,
+        sort_order: index,
+        is_cover: image.is_cover
+      }));
+      values.image_url = facilityImages.find((image) => image.is_cover)?.url || '';
       el.drawerSaveLabel.textContent = 'Đang lưu...';
       facilityStatusUpdates += 1;
       suppressRefresh = true;
@@ -1159,7 +1547,9 @@
       el.drawerBackdrop.hidden = true;
       el.dialog.hidden = true;
       currentFacility = null;
+      currentCourts = [];
       el.courtForm.hidden = true;
+      revokeFacilityImagePreviews();
       const refreshed = await loadFacilities();
       if (refreshed) {
         el.status.textContent = updating
@@ -1230,6 +1620,8 @@
     el.dialog.hidden = true;
     el.drawerBackdrop.hidden = true;
     currentFacility = null;
+    currentCourts = [];
+    revokeFacilityImagePreviews();
     el.courtForm.hidden = true;
     renderFacilities(latestFacilities, latestTotal);
     polling?.refreshNow();
@@ -1320,6 +1712,50 @@
     if (appliedFilters.page < pageCount) { appliedFilters.page += 1; loadFacilities(); }
   });
   el.add.addEventListener('click', () => openFacilityDialog());
+  el.drawerAdd.addEventListener('click', () => openFacilityDialog());
+  el.preview.addEventListener('click', showFacilityPreview);
+  el.previewClose.addEventListener('click', () => { el.previewBackdrop.hidden = true; });
+  el.previewBackdrop.addEventListener('click', (event) => {
+    if (event.target === el.previewBackdrop) el.previewBackdrop.hidden = true;
+  });
+  el.imageInput.addEventListener('change', async () => {
+    await addFacilityImageFiles(el.imageInput.files);
+    el.imageInput.value = '';
+  });
+  el.imageDropzone.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      el.imageInput.click();
+    }
+  });
+  el.imageDropzone.addEventListener('dragover', (event) => {
+    event.preventDefault();
+    el.imageDropzone.dataset.dragging = 'true';
+  });
+  el.imageDropzone.addEventListener('dragleave', () => {
+    delete el.imageDropzone.dataset.dragging;
+  });
+  el.imageDropzone.addEventListener('drop', async (event) => {
+    event.preventDefault();
+    delete el.imageDropzone.dataset.dragging;
+    await addFacilityImageFiles(event.dataTransfer.files);
+  });
+  document.querySelector('[data-facility-field="address"]').addEventListener('input', (event) => {
+    if (currentFacility
+        && event.currentTarget.value.trim() !== String(currentFacility.address || '').trim()) {
+      setFacilityCoordinateInputs(null, null);
+    }
+    scheduleFacilityGeocode(event.currentTarget.value);
+  });
+  for (const input of [el.latitude, el.longitude]) {
+    input.addEventListener('change', () => {
+      if (!el.latitude.value || !el.longitude.value) {
+        el.mapStatus.textContent = 'Nhập đủ vĩ độ và kinh độ để đặt marker.';
+        return;
+      }
+      updateFacilityCoordinates(el.latitude.value, el.longitude.value, 'Đã tinh chỉnh tọa độ thủ công.');
+    });
+  }
   el.exportButton.addEventListener('click', () => exportDownload.download(
     el.exportButton,
     el.exportStatus,
@@ -1341,7 +1777,9 @@
     button.addEventListener('click', closeDialog);
   });
   window.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape' && !el.drawerBackdrop.hidden) closeDialog();
+    if (event.key !== 'Escape') return;
+    if (!el.previewBackdrop.hidden) el.previewBackdrop.hidden = true;
+    else if (!el.drawerBackdrop.hidden) closeDialog();
   });
   el.guardRetry.addEventListener('click', initialize);
   el.sidebar.addEventListener('click', (event) => {

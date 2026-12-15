@@ -1,3 +1,67 @@
+# 2026-12-14 — Bỏ tagline cũ ở trang hồ sơ cá nhân
+
+- Xóa riêng footer markup “SportBooking · Đặt sân thể thao dễ dàng” khỏi trang Hồ sơ cá nhân và bỏ CSS margin riêng của footer đó; giữ lại padding cuối trang.
+- Footer cũ chỉ là markup tĩnh trong trang hồ sơ; các trang khác dùng component trong `shared/footer.js`, không thay đổi component này.
+- Frontend tests: 394/394 PASS; `git diff --check` sạch. Chưa kiểm thủ công trên trình duyệt local/Render. Không đổi logic.
+
+# 2026-12-14 — Ảnh đính kèm đánh giá sân
+
+- Mở rộng kho ảnh dùng chung sang category `reviews`; không tạo cơ chế lưu ảnh riêng. API chỉ cho chủ review tải/xóa ảnh; kiểm MIME/chữ ký bytes, JPG/PNG/WEBP, tối đa 5 MB/ảnh, tên UUID và dọn file khi xóa.
+- Thêm migration 017 tạo `review_images` với khóa ngoại cascade và thứ tự ảnh; migration chỉ thêm bảng, chạy lặp lại an toàn. Đã áp dụng/xác minh chạy lại trên `sportbooking_test` và `sportbooking_dev`; trước khi cập nhật dev đã tạo `infra/backups/sportbooking_dev_before_016_017.sql` bằng mysqldump (2,469,374 bytes). Không áp dụng production.
+- Modal đánh giá hỗ trợ kéo-thả/chọn tối đa 3 ảnh, xem trước, xóa, progress và nhắc tránh ảnh có mặt người khác; chi tiết sân và Admin hiển thị thumbnail mở kích thước lớn. Ảnh đánh giá ẩn không xuất hiện trong API công khai; admin vẫn có thể xem ảnh.
+- Test hồi quy ban đầu FAIL do service chưa có `addReviewImage`; sau sửa backend review tests 21/21 và frontend 393/393 PASS trên `sportbooking_test`/local. Chưa kiểm thủ công trình duyệt local/Render.
+- Không có biến môi trường mới; dùng cấu hình kho ảnh hiện có. Không commit/push.
+
+# 2026-12-14 — Ảnh đại diện người dùng
+
+- Mở rộng `facility-image-storage.js` thành kho ảnh dùng chung cho cơ sở và avatar; avatar chỉ nhận JPG/PNG/WEBP, tối đa 5 MB, kiểm tra chữ ký bytes, tên ngẫu nhiên, xóa ảnh cũ local/Cloudinary. Production Cloudinary thiếu cấu hình trả lỗi rõ.
+- Thêm migration 016 `users.avatar_url` nullable/default NULL; đã áp dụng/xác minh lặp lại trên `sportbooking_test` và `sportbooking_dev` sau khi tạo backup `infra/backups/sportbooking_dev_before_016_017.sql`. Không áp dụng production; chưa thêm biến môi trường.
+- Thêm endpoint `/api/v1/users/me/avatar` chỉ thao tác tài khoản đăng nhập; giao diện hồ sơ có chọn/kéo-thả, preview, progress, đổi/xóa, kiểm chữ ký trước upload.
+- Đồng bộ avatar trên header qua polling 5 giây, hồ sơ, Admin người dùng/đơn, đánh giá công khai không ẩn danh và Tìm đối/Ghép kèo; ảnh lỗi về chữ cái đầu, API không trả avatar cho đánh giá ẩn danh.
+- Backend: 227/227; frontend: 393/393. Hồi quy avatar ban đầu FAIL 2/2 do service chưa có upload/xóa; sau triển khai PASS. Chưa kiểm thủ công trên trình duyệt local/Render.
+
+# 2026-12-14 — Hiển thị giới tính và trình độ trong quản lý người dùng
+- API Admin lấy `gender`/`skill_level` trực tiếp từ `users`, dùng chung hàm ánh xạ với API hồ sơ; Excel cũng xuất nhãn tiếng Việt tương ứng.
+- Danh sách Admin tách tên, mã `#ID`, số điện thoại và email thành các dòng riêng; SĐT trống ghi “Chưa cập nhật”. Đăng ký cho phép bỏ qua giới tính/trình độ và lưu `NULL`, không đặt giá trị cho user cũ.
+- Thêm kiểm thử thay đổi hồ sơ → API Admin, null/enum/Excel và trạng thái đăng ký không chọn. Test hồi quy frontend/backend thất bại trước khi sửa; frontend đạt 390/390, backend trên `sportbooking_test` đạt 220/220.
+- Không migration; chưa kiểm tra thủ công trên local/Render. Không commit/push.
+
+# 2026-12-14 — Đồng bộ ảnh bìa cơ sở trên Admin và giao diện người dùng
+- API cơ sở dùng chung quy tắc chọn ảnh bìa từ `facility_images`, fallback `facilities.image_url`; danh sách Admin và API người dùng trả cùng URL.
+- Bảng Admin, form/preview, trang chủ, tìm sân và chi tiết sân dùng URL bìa chuẩn hóa; ảnh lỗi quay về placeholder. Lưu đổi/xóa/sắp xếp tiếp tục refetch qua luồng hiện có.
+- Thêm hồi quy đổi ảnh bìa và xóa bìa (ảnh kế tiếp/không còn ảnh). Test backend trước sửa FAIL do danh sách Admin không trả `image_url`; frontend test trước sửa FAIL do thiếu hàm chọn bìa.
+- Frontend tests: 388/388; backend tests trên `sportbooking_test`: 219/219. Không cần migration; chưa kiểm tra thủ công trên local/Render.
+- Không commit/push.
+
+# 2026-12-14 — Áp dụng migration 014/015 cho sportbooking_dev
+- Sao lưu trước thay đổi tại `infra/backups/sportbooking_dev_before_014_015.sql` (2,464,971 bytes); thư mục `infra/backups/` được thêm vào `.gitignore`.
+- Chạy `migrate-facility-images.js` và `migrate-price-history.js` với `--database=sportbooking_dev`, sau đó chạy lại cả hai script để xác nhận idempotent. Không chạy migration trên `sportbooking_test` hoặc Render.
+- Xác minh hai bảng mới tồn tại và đang rỗng; số dòng 15 bảng cũ không đổi (29 cơ sở, 29 sân, 96 đơn, 18.280 khung giờ). Các trường `facilities.image_url` hiện trống ở cả 29 cơ sở, nên không thể xác nhận ảnh bìa cũ hiển thị bằng dữ liệu local hiện tại.
+- Backend khởi động lại và `/health` trả 200; API dữ liệu yêu cầu phiên đăng nhập nên chưa kiểm tra được bằng HTTP 200 trong phiên này. Kiểm tra khởi động mới cảnh báo song ngữ khi thiếu migration và chỉ rõ lệnh áp dụng dev/test; đã thêm unit tests.
+- `npm --prefix backend run test:frontend`: 386/386; `npm --prefix backend test`: 219/219; `git diff --check` sạch. Không commit/push.
+
+# 2026-12-14 — Quản trị cơ sở, ảnh/bản đồ và lịch sử giá
+- Bật tạo cơ sở/sân; dùng chung form thêm/sửa, validate ở frontend/backend, cập nhật màn admin và thông báo refetch sau khi lưu.
+- Thêm xác nhận xóa; cơ sở/sân từng có booking history không được xóa, thay vào đó đề xuất tạm khóa. Preview dùng dữ liệu draft, không ghi thay đổi.
+- Thêm gallery tối đa 6 ảnh JPG/PNG/WEBP, 5 MB/ảnh, kiểm tra nội dung file, đặt ảnh bìa/sắp xếp/xóa; geocode Nominatim, marker kéo/thả và tọa độ dùng cho Google Maps.
+- Migration `014-create-facility-images.sql` tạo bảng gallery rỗng, không xóa/sửa dữ liệu cũ. Local lưu ảnh dưới `infra/uploads`; production cần Cloudinary (`UPLOAD_STORAGE=cloudinary`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`). Chưa tạo tài khoản/keys và chưa chạy migration trên Render.
+- Lịch sử giá lọc theo cơ sở/sân/khoảng ngày, phân trang mới nhất trước. Giá cấu hình, slot AVAILABLE tương lai, history và audit được ghi trong cùng transaction; rollback nếu có lỗi. Không ghi history nếu giá không đổi. Đơn cũ giữ snapshot giá.
+- Migration `015-create-price-history.sql` tạo bảng history rỗng, không sửa schema booking và không backfill lịch sử cũ (không có nguồn giá cũ đáng tin cậy); 014 và 015 chỉ được áp dụng/xác minh trên `sportbooking_test`.
+- Test theo giai đoạn: mục 4 frontend 383/383, backend 207/207; mục 5 frontend 385/385, backend 216/216; mục 6 frontend 386/386, backend 216/216. Lượt backend đầu mục 6 phát hiện fixture test dùng `updated_at` cũ sau request no-op (409 thay vì 500); fixture đã refetch timestamp và chạy lại đạt.
+- Chưa xác nhận giao diện thủ công trên local/Render. Không chạy migration Render, không commit/push.
+
+# 2026-12-14 — Cải tiến giao diện quản trị
+- Dashboard: đặt nút xuất Excel cùng hàng với các tab kỳ thống kê; toolbar wrap ở màn hình hẹp, không đổi handler/kỳ export.
+- Danh sách đặt sân: căn select kỳ thống kê, tải lại và xuất Excel theo đáy, cùng chiều cao 44px.
+- Quản lý người dùng: bỏ nút disabled “Thêm người dùng mới”; giữ export và chức năng khóa/mở khóa. Roadmap ghi hướng phát triển admin tạo tài khoản chủ sân/nhân viên.
+- Frontend tests: 383/383 đạt; test bố cục dashboard và booking xác nhận lỗi trước sửa, đạt sau sửa. Không đổi backend/schema.
+- Không commit/push.
+
+# 2026-12-14 — Xác nhận hoàn thành Module 12 trên local
+- Người dùng xác nhận kiểm tra thủ công realtime Module 12 bằng hai trình duyệt và hai tài khoản trên local, các kiểm tra đều đạt; roadmap đánh dấu **Hoàn thành (local)**.
+- Các trang tĩnh/chỉ đếm ngược được thiết kế không polling: trang chủ, tìm sân, danh sách thông báo (chuông vẫn polling qua header), vé điện tử, hoàn tất, hồ sơ và thanh toán.
+- Chỉ xác nhận local; chưa xác nhận triển khai Render/TiDB. Không sửa code, không commit/push.
+
 # 2026-12-14 — Đồng bộ số đếm các tab lịch sử
 - Tab `Tất cả` đếm đơn đặt sân cộng các trận ghép không thuộc đơn của người xem; tab `Trận ghép` vẫn đếm mọi trận ghép.
 - Dùng chung phép tính badge giữa các tab, kể cả tải trang, tự làm mới và trạng thái đang lọc/tìm kiếm; bộ lọc và nội dung danh sách giữ nguyên.

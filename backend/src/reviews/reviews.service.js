@@ -74,7 +74,7 @@ function validateReviewBody(body) {
   };
 }
 
-function createReviewsService(repository, { writeAudit } = {}) {
+function createReviewsService(repository, { writeAudit, imageStorage } = {}) {
   if (!repository) throw new TypeError('Cần repository đánh giá.');
 
   async function createReview(user, rawBookingId, body) {
@@ -144,7 +144,10 @@ function createReviewsService(repository, { writeAudit } = {}) {
       return { review: null, booking_status: result.bookingStatus };
     }
     return {
-      review: serializeReview(result.review),
+      review: serializeReview(
+        result.review,
+        await repository.listReviewImagesByReviewIds([result.review.id])
+      ),
       booking_status: result.bookingStatus
     };
   }
@@ -169,7 +172,84 @@ function createReviewsService(repository, { writeAudit } = {}) {
     if (result.kind === 'NOT_COMPLETED') {
       throw createReviewError(409, 'BOOKING_NOT_COMPLETED', 'Đơn đặt sân không còn ở trạng thái hoàn thành.');
     }
-    return serializeReview(result.review);
+    return serializeReview(
+      result.review,
+      await repository.listReviewImagesByReviewIds([result.review.id])
+    );
+  }
+
+  async function addReviewImage(user, rawReviewId, { contentType, bytes } = {}) {
+    if (!imageStorage || typeof imageStorage.upload !== 'function'
+        || typeof imageStorage.deleteByUrl !== 'function') {
+      throw new TypeError('Cơ chế lưu trữ ảnh đánh giá chưa được cấu hình.');
+    }
+    const reviewId = normalizePositiveId(rawReviewId);
+    let uploadedImage = null;
+    try {
+      const image = await repository.withTransaction(async (connection) => {
+        const review = await repository.findReviewForImages(connection, reviewId);
+        if (!review) {
+          throw createReviewError(404, 'REVIEW_NOT_FOUND', 'Không tìm thấy đánh giá.');
+        }
+        if (String(review.user_id) !== String(user.id)) {
+          throw createReviewError(403, 'FORBIDDEN', 'Bạn không phải chủ sở hữu đánh giá.');
+        }
+        if (review.status !== 'VISIBLE') {
+          throw createReviewError(409, 'REVIEW_HIDDEN', 'Đánh giá đã bị ẩn không thể chỉnh sửa.');
+        }
+        const imageCount = await repository.countReviewImages(connection, reviewId);
+        if (imageCount >= 3) {
+          throw createReviewError(409, 'REVIEW_IMAGE_LIMIT', 'Mỗi đánh giá chỉ được có tối đa 3 ảnh.');
+        }
+        uploadedImage = await imageStorage.upload({
+          contentType,
+          bytes,
+          category: 'reviews'
+        });
+        return repository.insertReviewImage(connection, {
+          reviewId,
+          url: uploadedImage.url,
+          imageOrder: imageCount + 1
+        });
+      });
+      return serializeReviewImage(image);
+    } catch (error) {
+      if (uploadedImage?.url) {
+        try {
+          await imageStorage.deleteByUrl(uploadedImage.url);
+        } catch (cleanupError) {
+          throw new AggregateError(
+            [error, cleanupError],
+            'Không thể lưu ảnh đánh giá hoặc dọn ảnh tải lên chưa được liên kết.'
+          );
+        }
+      }
+      throw error;
+    }
+  }
+
+  async function deleteReviewImage(user, rawReviewId, rawImageId) {
+    if (!imageStorage || typeof imageStorage.deleteByUrl !== 'function') {
+      throw new TypeError('Cơ chế lưu trữ ảnh đánh giá chưa được cấu hình.');
+    }
+    const reviewId = normalizePositiveId(rawReviewId);
+    const imageId = normalizePositiveId(rawImageId);
+    const image = await repository.withTransaction(async (connection) => {
+      const row = await repository.findReviewImageForUpdate(connection, reviewId, imageId);
+      if (!row) {
+        throw createReviewError(404, 'REVIEW_IMAGE_NOT_FOUND', 'Không tìm thấy ảnh đánh giá.');
+      }
+      if (String(row.user_id) !== String(user.id)) {
+        throw createReviewError(403, 'FORBIDDEN', 'Bạn không phải chủ sở hữu đánh giá.');
+      }
+      if (row.review_status !== 'VISIBLE') {
+        throw createReviewError(409, 'REVIEW_HIDDEN', 'Đánh giá đã bị ẩn không thể chỉnh sửa.');
+      }
+      await repository.deleteReviewImage(connection, reviewId, imageId);
+      return row;
+    });
+    await imageStorage.deleteByUrl(image.url);
+    return { id: String(imageId), deleted: true };
   }
 
   async function getSummary(rawCourtId) {
@@ -182,8 +262,15 @@ function createReviewsService(repository, { writeAudit } = {}) {
     const page = normalizePage(rawQuery.page);
     const limit = normalizeLimit(rawQuery.limit);
     const result = await repository.listPublic(courtId, page, limit);
+    const images = await repository.listReviewImagesByReviewIds(
+      result.rows.map((row) => row.id)
+    );
+    const imagesByReview = groupReviewImages(images);
     return {
-      reviews: result.rows.map(serializePublicReview),
+      reviews: result.rows.map((row) => serializePublicReview(
+        row,
+        imagesByReview.get(String(row.id)) || []
+      )),
       pagination: {
         page,
         limit,
@@ -222,8 +309,15 @@ function createReviewsService(repository, { writeAudit } = {}) {
       page,
       limit
     });
+    const images = await repository.listReviewImagesByReviewIds(
+      result.rows.map((row) => row.id)
+    );
+    const imagesByReview = groupReviewImages(images);
     return {
-      reviews: result.rows.map(serializeAdminReview),
+      reviews: result.rows.map((row) => serializeAdminReview(
+        row,
+        imagesByReview.get(String(row.id)) || []
+      )),
       pagination: {
         page,
         limit,
@@ -248,10 +342,41 @@ function createReviewsService(repository, { writeAudit } = {}) {
     return { id: String(reviewId), status: 'HIDDEN' };
   }
 
-  return { createReview, getOwnReview, updateReview, getSummary, listPublic, listAdmin, hideReview };
+  return {
+    createReview,
+    getOwnReview,
+    updateReview,
+    addReviewImage,
+    deleteReviewImage,
+    getSummary,
+    listPublic,
+    listAdmin,
+    hideReview
+  };
 }
 
-function serializeReview(row) {
+function groupReviewImages(rows) {
+  const grouped = new Map();
+  for (const row of rows) {
+    const reviewId = String(row.review_id);
+    const images = grouped.get(reviewId) || [];
+    images.push(serializeReviewImage(row));
+    grouped.set(reviewId, images);
+  }
+  return grouped;
+}
+
+function serializeReviewImage(row) {
+  return {
+    id: String(row.id),
+    review_id: String(row.review_id),
+    url: row.url,
+    image_order: Number(row.image_order),
+    created_at: row.created_at
+  };
+}
+
+function serializeReview(row, imageRows = []) {
   return {
     id: String(row.id),
     booking_id: String(row.booking_id),
@@ -260,23 +385,28 @@ function serializeReview(row) {
     comment: row.comment,
     is_anonymous: Number(row.is_anonymous) === 1,
     status: row.status,
+    images: groupReviewImages(imageRows).get(String(row.id)) || [],
     created_at: row.created_at,
     updated_at: row.updated_at
   };
 }
 
-function serializePublicReview(row) {
+function serializePublicReview(row, imageRows = []) {
+  const isAnonymous = Number(row.is_anonymous) === 1;
   return {
     id: String(row.id),
     rating: Number(row.rating),
     comment: row.comment,
     reviewer_name: row.reviewer_name,
+    is_anonymous: isAnonymous,
+    reviewer_avatar_url: isAnonymous ? null : row.reviewer_avatar_url || null,
+    images: imageRows,
     created_at: row.created_at,
     updated_at: row.updated_at
   };
 }
 
-function serializeAdminReview(row) {
+function serializeAdminReview(row, imageRows = []) {
   return {
     id: String(row.id),
     booking_id: String(row.booking_id),
@@ -290,6 +420,7 @@ function serializeAdminReview(row) {
       : row.reviewer_name,
     rating: Number(row.rating),
     comment: row.comment,
+    images: imageRows,
     status: row.status,
     created_at: row.created_at,
     updated_at: row.updated_at

@@ -391,3 +391,14 @@ test('invalid password input keeps current messages and avoids an API request', 
     'Vui lòng kiểm tra lại thông tin đổi mật khẩu.'
   );
 });
+
+test('profile page omits its local tagline footer and keeps compact page padding', () => {
+  const sharedFooter = fs.readFileSync(
+    path.join(root, 'frontend', 'shared', 'footer.js'),
+    'utf8'
+  );
+  assert.doesNotMatch(pageHtml, /SportBooking · Đặt sân thể thao dễ dàng/);
+  assert.doesNotMatch(pageHtml, /class="sb-site-footer profile-footer"/);
+  assert.match(pageCss, /\.profile-page__inner\s*\{[^}]*padding:[^;]*3rem;/s);
+  assert.match(sharedFooter, /SportBooking Hà Nội/);
+});

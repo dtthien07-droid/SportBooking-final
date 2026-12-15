@@ -6,38 +6,59 @@
   if (root) root.SportBookingAdminFacilitiesState = api;
 }(typeof window === 'undefined' ? null : window, () => {
   const SPORTS = Object.freeze(['FOOTBALL_MINI', 'BADMINTON', 'PICKLEBALL']);
+  const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
-  function normalizeFacilityForm(form) {
+  function normalizeFacilityForm(form, { requireHotline = false } = {}) {
     const amenities = form.amenities.split(/\r?\n/).map((value) => value.trim()).filter(Boolean);
     if (amenities.length > 20 || amenities.some((value) => value.length > 100)) {
       throw new Error('Tiện ích tối đa 20 mục, mỗi mục không quá 100 ký tự.');
+    }
+    const hotline = typeof form.hotline === 'string' ? form.hotline.trim() : '';
+    const hotlineDigits = hotline.replace(/\D/g, '').length;
+    if ((form.hotline != null && typeof form.hotline !== 'string')
+        || (requireHotline && !hotline)
+        || (hotline && (!/^\+?[\d ()-]{8,20}$/.test(hotline)
+          || hotlineDigits < 8 || hotlineDigits > 15))) {
+      throw fieldError('hotline', 'Hotline là bắt buộc và phải có từ 8 đến 15 chữ số.');
     }
     const open = toMinutes(form.opening_time);
     const close = form.closing_time === '24:00' ? 1440 : toMinutes(form.closing_time);
     if (open === null) throw fieldError('opening_time', 'Giờ mở cửa phải là giờ tròn, phút bằng 00.');
     if (close === null) throw fieldError('closing_time', 'Giờ đóng cửa phải là giờ tròn, phút bằng 00 hoặc 24:00.');
     if (open >= close) throw fieldError('closing_time', 'Giờ mở cửa phải nhỏ hơn giờ đóng cửa.');
+    const latitudeInput = form.latitude == null ? '' : String(form.latitude).trim();
+    const longitudeInput = form.longitude == null ? '' : String(form.longitude).trim();
+    let latitude = null;
+    let longitude = null;
+    if (latitudeInput || longitudeInput) {
+      latitude = Number(latitudeInput);
+      longitude = Number(longitudeInput);
+      if (!latitudeInput || !longitudeInput || !Number.isFinite(latitude)
+          || !Number.isFinite(longitude) || latitude < -90 || latitude > 90
+          || longitude < -180 || longitude > 180) {
+        throw fieldError('latitude', 'Tọa độ bản đồ không hợp lệ.');
+      }
+    }
     const values = {
       name: form.name.trim(),
       address: form.address.trim(),
       district: form.district.trim(),
       opening_time: form.opening_time,
       closing_time: form.closing_time,
-      hotline: form.hotline.trim(),
+      hotline,
       map_url: form.map_url.trim(),
       image_url: form.image_url.trim(),
       amenities,
       description: form.description.trim(),
       rules: form.rules.trim(),
       cancellation_policy: form.cancellation_policy.trim(),
-      is_active: Boolean(form.is_active)
+      is_active: Boolean(form.is_active),
+      latitude,
+      longitude
     };
     if (values.name.length < 2 || values.name.length > 160
         || !values.address || !values.district) {
       throw new Error('Nhập tên cơ sở, địa chỉ và quận/huyện hợp lệ.');
-    }
-    if (values.hotline && !/^\+?[\d ()-]{8,20}$/.test(values.hotline)) {
-      throw new Error('Hotline không đúng định dạng.');
     }
     for (const [field, value] of [['Bản đồ', values.map_url], ['Ảnh', values.image_url]]) {
       if (value && !value.startsWith('/assets/') && !/^https:\/\//i.test(value)) {
@@ -66,6 +87,27 @@
       description: form.description.trim(),
       is_active: Boolean(form.is_active)
     };
+  }
+
+  async function validateFacilityImageFile(file) {
+    if (!file || !Number.isSafeInteger(file.size) || file.size < 1
+        || file.size > MAX_IMAGE_BYTES) {
+      throw new Error('Mỗi ảnh phải có dung lượng từ 1 byte đến 5 MB.');
+    }
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      throw new Error('Chỉ nhận ảnh JPG, PNG hoặc WEBP.');
+    }
+    const bytes = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+    const valid = file.type === 'image/jpeg'
+      ? bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff
+      : file.type === 'image/png'
+        ? bytes.length >= 8
+          && bytes.slice(0, 8).join(',') === '137,80,78,71,13,10,26,10'
+        : bytes.length >= 12
+          && String.fromCharCode(...bytes.slice(0, 4)) === 'RIFF'
+          && String.fromCharCode(...bytes.slice(8, 12)) === 'WEBP';
+    if (!valid) throw new Error('Nội dung tệp không khớp định dạng ảnh đã chọn.');
+    return file;
   }
 
   function toMinutes(value) {
@@ -113,6 +155,18 @@
     };
   }
 
+  function resolveFacilityCover(images, legacyImageUrl) {
+    if (Array.isArray(images)) {
+      const cover = images.find((image) => image?.is_cover === true
+        && typeof (image.previewUrl || image.url) === 'string'
+        && (image.previewUrl || image.url).trim());
+      if (cover) return cover.previewUrl || cover.url;
+    }
+    return typeof legacyImageUrl === 'string' && legacyImageUrl.trim()
+      ? legacyImageUrl
+      : null;
+  }
+
   function buildFacilityDeleteConfirmation(facility) {
     if (!facility || typeof facility.name !== 'string') {
       throw new TypeError('Cơ sở cần xóa không hợp lệ.');
@@ -151,6 +205,8 @@
     formatHours,
     normalizeCourtForm,
     normalizeFacilityForm,
+    resolveFacilityCover,
+    validateFacilityImageFile,
     updateFacilitySummary
   };
 }));

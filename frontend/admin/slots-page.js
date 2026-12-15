@@ -48,7 +48,20 @@
     mockupMatrix: document.querySelector('[data-admin-slot-matrix]'),
     mockupNormalPrice: document.getElementById('mockupNormalPrice'),
     mockupPeakPrice: document.getElementById('mockupPeakPrice'),
-    mockupSavePrices: document.getElementById('btn-save-all')
+    mockupSavePrices: document.getElementById('btn-save-all'),
+    priceHistoryButton: document.getElementById('priceHistoryButton'),
+    priceHistoryModal: document.getElementById('priceHistoryModal'),
+    priceHistoryClose: document.getElementById('priceHistoryClose'),
+    priceHistoryFilters: document.getElementById('priceHistoryFilters'),
+    priceHistoryFacility: document.getElementById('priceHistoryFacility'),
+    priceHistoryCourt: document.getElementById('priceHistoryCourt'),
+    priceHistoryFrom: document.getElementById('priceHistoryFrom'),
+    priceHistoryTo: document.getElementById('priceHistoryTo'),
+    priceHistoryStatus: document.getElementById('priceHistoryStatus'),
+    priceHistoryRows: document.getElementById('priceHistoryRows'),
+    priceHistoryPageLabel: document.getElementById('priceHistoryPageLabel'),
+    priceHistoryPrevious: document.getElementById('priceHistoryPrevious'),
+    priceHistoryNext: document.getElementById('priceHistoryNext')
   };
   let facilities = [];
   let courts = [];
@@ -60,6 +73,9 @@
   let selectionRequestId = 0;
   let pricePreviewRequestId = 0;
   let pricePreviewTimer = null;
+  let priceHistoryPage = 1;
+  let priceHistoryTotalPages = 0;
+  let priceHistoryPending = false;
   const today = slotsState.localDate();
   el.date.value = today;
   el.mockupDate.value = today;
@@ -605,6 +621,98 @@
     await applyPrices(['normal', 'peak']);
   }
 
+  async function loadPriceHistory(page = priceHistoryPage) {
+    if (priceHistoryPending) return;
+    priceHistoryPending = true;
+    el.priceHistoryStatus.textContent = 'Đang tải lịch sử đổi giá...';
+    el.priceHistoryPrevious.disabled = true;
+    el.priceHistoryNext.disabled = true;
+    try {
+      const result = await api.getAdminPriceHistory({
+        facility_id: el.priceHistoryFacility.value,
+        court_id: el.priceHistoryCourt.value,
+        from: el.priceHistoryFrom.value,
+        to: el.priceHistoryTo.value,
+        page,
+        page_size: 20
+      });
+      if (!Array.isArray(result.history) || !result.pagination) {
+        throw new Error('Dữ liệu lịch sử đổi giá không hợp lệ.');
+      }
+      priceHistoryPage = result.pagination.page;
+      priceHistoryTotalPages = result.pagination.total_pages;
+      const entries = result.history.map((entry) => {
+        const type = entry.price_type === 'PEAK' ? 'Khung cao điểm' : 'Khung thường';
+        const changedAt = new Intl.DateTimeFormat('vi-VN', {
+          timeZone: 'Asia/Ho_Chi_Minh',
+          day: '2-digit',
+          month: '2-digit',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+          hourCycle: 'h23'
+        }).format(new Date(entry.changed_at));
+        return node(
+          'li',
+          `${entry.court_name} · ${changedAt} · ${type}: ${slotsState.formatMoney(entry.old_price)} → ${slotsState.formatMoney(entry.new_price)} · bởi ${entry.changed_by_name} · áp dụng từ ${slotsState.formatDateVi(entry.applies_from)}`
+        );
+      });
+      if (!entries.length) entries.push(node('li', 'Chưa có lịch sử đổi giá phù hợp.'));
+      el.priceHistoryRows.replaceChildren(...entries);
+      el.priceHistoryStatus.textContent = `${result.pagination.total} lần đổi giá.`;
+      el.priceHistoryPageLabel.textContent = result.pagination.total_pages
+        ? `Trang ${result.pagination.page} / ${result.pagination.total_pages}`
+        : 'Chưa có trang dữ liệu';
+      el.priceHistoryPrevious.disabled = result.pagination.page <= 1;
+      el.priceHistoryNext.disabled = result.pagination.page >= result.pagination.total_pages;
+    } catch (error) {
+      el.priceHistoryRows.replaceChildren();
+      el.priceHistoryStatus.textContent = error.message || 'Không thể tải lịch sử đổi giá.';
+    } finally {
+      priceHistoryPending = false;
+    }
+  }
+
+  async function loadPriceHistoryCourts(facilityId, preferredCourtId = '') {
+    el.priceHistoryCourt.disabled = true;
+    el.priceHistoryCourt.replaceChildren(new Option(
+      facilityId ? 'Đang tải sân...' : 'Tất cả sân',
+      ''
+    ));
+    if (!facilityId) return;
+    try {
+      const detail = await api.getAdminFacility(facilityId);
+      const options = [new Option('Tất cả sân', '')];
+      for (const court of detail.courts) options.push(new Option(court.name, court.id));
+      el.priceHistoryCourt.replaceChildren(...options);
+      el.priceHistoryCourt.disabled = false;
+      if (detail.courts.some((court) => String(court.id) === String(preferredCourtId))) {
+        el.priceHistoryCourt.value = String(preferredCourtId);
+      }
+    } catch (error) {
+      el.priceHistoryCourt.replaceChildren(new Option('Không tải được danh sách sân', ''));
+      el.priceHistoryStatus.textContent = error.message || 'Không thể tải sân để lọc lịch sử.';
+    }
+  }
+
+  async function openPriceHistory() {
+    const options = [new Option('Tất cả cơ sở', '')];
+    for (const facility of facilities) options.push(new Option(facility.name, facility.id));
+    el.priceHistoryFacility.replaceChildren(...options);
+    el.priceHistoryFacility.value = selectedFacility?.id
+      && facilities.some((facility) => String(facility.id) === String(selectedFacility.id))
+      ? String(selectedFacility.id)
+      : '';
+    el.priceHistoryFrom.value = '';
+    el.priceHistoryTo.value = '';
+    await loadPriceHistoryCourts(el.priceHistoryFacility.value, selectedCourt?.id || '');
+    if (!el.priceHistoryFacility.value) el.priceHistoryCourt.disabled = true;
+    priceHistoryPage = 1;
+    el.priceHistoryModal.hidden = false;
+    await loadPriceHistory(1);
+    el.priceHistoryClose.focus();
+  }
+
   async function generateSlots(event) {
     event.preventDefault();
     if (!selectedCourt || pending) return;
@@ -668,6 +776,34 @@
     }
   ));
   el.priceForm.addEventListener('submit', savePrices);
+  el.priceHistoryButton.addEventListener('click', openPriceHistory);
+  el.priceHistoryClose.addEventListener('click', () => { el.priceHistoryModal.hidden = true; });
+  el.priceHistoryModal.addEventListener('click', (event) => {
+    if (event.target === el.priceHistoryModal) el.priceHistoryModal.hidden = true;
+  });
+  el.priceHistoryFacility.addEventListener('change', async () => {
+    await loadPriceHistoryCourts(el.priceHistoryFacility.value);
+    priceHistoryPage = 1;
+    await loadPriceHistory(1);
+  });
+  el.priceHistoryFilters.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (el.priceHistoryFrom.value && el.priceHistoryTo.value
+        && el.priceHistoryFrom.value > el.priceHistoryTo.value) {
+      el.priceHistoryStatus.textContent = 'Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.';
+      return;
+    }
+    priceHistoryPage = 1;
+    await loadPriceHistory(1);
+  });
+  el.priceHistoryPrevious.addEventListener('click', () => {
+    if (priceHistoryPending || priceHistoryPage <= 1) return;
+    loadPriceHistory(priceHistoryPage - 1);
+  });
+  el.priceHistoryNext.addEventListener('click', () => {
+    if (priceHistoryPending || priceHistoryPage >= priceHistoryTotalPages) return;
+    loadPriceHistory(priceHistoryPage + 1);
+  });
   el.generateForm.addEventListener('submit', generateSlots);
   el.mockupNormalPrice.addEventListener('input', () => {
     el.priceNormal.value = el.mockupNormalPrice.value;
@@ -687,6 +823,11 @@
   el.guardRetry.addEventListener('click', initialize);
   window.addEventListener('admin-data-changed', () => polling?.refreshNow());
   window.addEventListener('pagehide', () => polling?.stop(), { once: true });
+  window.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && !el.priceHistoryModal.hidden) {
+      el.priceHistoryModal.hidden = true;
+    }
+  });
 
   async function initialize() {
     if (!await authorize()) return;

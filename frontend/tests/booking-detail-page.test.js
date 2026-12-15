@@ -254,6 +254,7 @@ function createDetailHarness({
     SportBookingDetailState: BookingDetailState,
     SportBookingBackNav: BackNav,
     SportBookingFormat: { formatVietnamDateTime: () => '15/11/2026 15:00' },
+    SportBookingAvatar: { renderAvatar() {} },
     SportBookingMatchmakingFormat: MatchmakingFormat,
     SportBookingMatchmakingViewModel: matchmakingViewModel,
     SportBookingIcons: { setIcon() {} },

@@ -464,6 +464,7 @@ function createMatchmakingRepository(pool, {
                 c.sport_type, f.id AS facility_id, f.name AS facility_name,
                 f.address AS facility_address, f.district AS facility_district,
                 owner.full_name AS partner_name,
+                owner.avatar_url AS partner_avatar_url,
                 DATE_FORMAT(MIN(ts.service_date), '%Y-%m-%d') AS service_date,
                 TIME_FORMAT(MIN(ts.starts_at), '%H:%i:%s') AS starts_at,
                 TIME_FORMAT(MAX(ts.ends_at), '%H:%i:%s') AS ends_at
@@ -483,7 +484,8 @@ function createMatchmakingRepository(pool, {
                   mr.contribution_amount, mr.matched_at, mr.search_mode,
                   mr.gender_criterion, mr.skill_criterion, mr.format, mr.message,
                   mr.created_at, mr.updated_at, b.id, c.id, c.name,
-                  c.sport_type, f.id, f.name, f.address, f.district, owner.full_name
+                  c.sport_type, f.id, f.name, f.address, f.district,
+                  owner.full_name, owner.avatar_url
          ORDER BY mr.created_at DESC, mr.id DESC
          LIMIT ? OFFSET ?`,
         [...values, pageSize, offset]
@@ -548,6 +550,7 @@ function createMatchmakingRepository(pool, {
                 mr.contribution_amount, mr.match_code, mr.matched_at,
                 mr.created_at, mr.updated_at,
                 matched.full_name AS partner_name,
+                matched.avatar_url AS partner_avatar_url,
                 c.id AS court_id, c.name AS court_name,
                 c.sport_type, f.id AS facility_id, f.name AS facility_name,
                 f.address AS facility_address, f.district AS facility_district,
@@ -565,7 +568,7 @@ function createMatchmakingRepository(pool, {
          GROUP BY mr.id, mr.booking_id, mr.status, mr.search_mode,
                   mr.gender_criterion, mr.skill_criterion, mr.format,
                   mr.contribution_amount, mr.match_code, mr.matched_at,
-                  mr.created_at, mr.updated_at, matched.full_name,
+                  mr.created_at, mr.updated_at, matched.full_name, matched.avatar_url,
                   c.id, c.name, c.sport_type, f.id, f.name, f.address, f.district
          ORDER BY mr.created_at DESC, mr.id DESC
          LIMIT ? OFFSET ?`,
@@ -654,6 +657,7 @@ function createMatchmakingRepository(pool, {
                 c.sport_type, f.id AS facility_id, f.name AS facility_name,
                 f.address AS facility_address, f.district AS facility_district,
                 owner.full_name AS owner_name,
+                owner.avatar_url AS owner_avatar_url,
                 DATE_FORMAT(MIN(ts.service_date), '%Y-%m-%d') AS service_date,
                 TIME_FORMAT(MIN(ts.starts_at), '%H:%i:%s') AS starts_at,
                 TIME_FORMAT(MAX(ts.ends_at), '%H:%i:%s') AS ends_at,
@@ -698,7 +702,7 @@ function createMatchmakingRepository(pool, {
                   mr.contribution_amount, mr.cycle_no, mr.cycle_expires_at,
                   c.id, c.name, c.sport_type, f.id, f.name,
                   f.address, f.district,
-                  owner.full_name,
+                  owner.full_name, owner.avatar_url,
                   mr.created_at
          ORDER BY MIN(ts.service_date) ASC, MIN(ts.starts_at) ASC, mr.id DESC
          LIMIT ? OFFSET ?`,
@@ -775,7 +779,7 @@ function createMatchmakingRepository(pool, {
 
     async getParticipantProfile(connection, userId) {
       const [rows] = await connection.execute(
-        `SELECT id, full_name, gender, skill_level
+        `SELECT id, full_name, gender, skill_level, avatar_url
          FROM users WHERE id = ?`,
         [userId]
       );
@@ -793,7 +797,7 @@ function createMatchmakingRepository(pool, {
 
     async getParticipantProfileById(userId, connection = pool) {
       const [rows] = await connection.execute(
-        `SELECT id, full_name, gender, skill_level
+        `SELECT id, full_name, gender, skill_level, avatar_url
          FROM users WHERE id = ?`,
         [userId]
       );

@@ -317,7 +317,10 @@
                             </div>
                             <div id="matchStateMatched" class="flex flex-col gap-2" hidden>
                                 <p class="text-sm font-bold text-primary">Đã ghép thành công</p>
-                                <p class="text-sm" id="matchOpponent"></p>
+                                <div class="flex items-center gap-2">
+                                  <span class="sb-user-avatar" id="matchOpponentAvatar" aria-hidden="true" hidden></span>
+                                  <p class="text-sm" id="matchOpponent"></p>
+                                </div>
                                 <p class="text-xs text-on-surface-variant" id="matchMessageDetail"></p>
                                 <p class="text-xs text-on-surface-variant">Mã ghép: <strong id="matchCode"></strong></p>
                                 <p class="text-xs text-on-surface-variant">Khoản đóng góp thỏa thuận trực tiếp: <strong id="matchContribution"></strong></p>
@@ -604,6 +607,7 @@
     
 <script src="/booking/bookings-api.js"></script>
     <script src="/matchmaking/matchmaking-api.js"></script>
+    <script src="/shared/avatar.js"></script>
     <script src="/shared/header-state.js"></script>
     <script src="/shared/header.js"></script>
     <script src="/shared/format.js"></script>

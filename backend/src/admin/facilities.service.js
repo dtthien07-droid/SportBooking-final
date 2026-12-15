@@ -2,6 +2,7 @@
 
 const { writeAudit } = require('./admin-audit');
 const { createFacilitiesExport } = require('./bookings-export');
+const { attachFacilityImages } = require('../facilities/facility-images');
 const {
   insertMissingSlotsForCourt,
   localDateString,
@@ -63,10 +64,59 @@ function requireObjectInput(value) {
 
 function optionalUrl(value, field) {
   if (value === undefined || value === null || value === '') return null;
-  if (typeof value !== 'string' || !(value.startsWith('/assets/') || /^https:\/\//i.test(value))) {
-    throw failure(400, 'INVALID_INPUT', `${field} chỉ nhận URL HTTPS hoặc đường dẫn /assets/.`);
+  if (typeof value !== 'string'
+      || !(value.startsWith('/assets/') || value.startsWith('/uploads/facilities/')
+        || /^https:\/\//i.test(value))) {
+    throw failure(400, 'INVALID_INPUT', `${field} chỉ nhận URL HTTPS hoặc ảnh đã tải lên.`);
   }
   return value.trim();
+}
+
+function validateFacilityImages(value) {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value) || value.length > 6) {
+    throw failure(400, 'INVALID_INPUT', 'Một cơ sở chỉ được có tối đa 6 ảnh.', { field: 'images' });
+  }
+  const images = value.map((image, index) => {
+    if (!image || typeof image !== 'object' || Array.isArray(image)
+        || !Number.isInteger(image.sort_order) || image.sort_order !== index
+        || typeof image.is_cover !== 'boolean') {
+      throw failure(400, 'INVALID_INPUT', 'Thứ tự hoặc ảnh bìa không hợp lệ.', { field: 'images' });
+    }
+    return {
+      url: optionalUrl(image.url, 'Ảnh'),
+      sort_order: image.sort_order,
+      is_cover: image.is_cover
+    };
+  });
+  if (images.length && images.filter((image) => image.is_cover).length !== 1) {
+    throw failure(400, 'INVALID_INPUT', 'Cần chọn đúng một ảnh bìa.', { field: 'images' });
+  }
+  if (images.some((image) => !image.url)
+      || new Set(images.map((image) => image.url)).size !== images.length) {
+    throw failure(400, 'INVALID_INPUT', 'Danh sách ảnh có URL trống hoặc trùng lặp.', { field: 'images' });
+  }
+  return images;
+}
+
+function validateCoordinates(input) {
+  const latitudeValue = input.latitude;
+  const longitudeValue = input.longitude;
+  const latitudeMissing = latitudeValue === undefined || latitudeValue === null || latitudeValue === '';
+  const longitudeMissing = longitudeValue === undefined || longitudeValue === null || longitudeValue === '';
+  if (latitudeMissing && longitudeMissing) {
+    return { latitude: null, longitude: null };
+  }
+  if (latitudeMissing || longitudeMissing) {
+    throw failure(400, 'INVALID_INPUT', 'Cần có đủ vĩ độ và kinh độ.', { field: 'latitude' });
+  }
+  const latitude = Number(latitudeValue);
+  const longitude = Number(longitudeValue);
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)
+      || latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) {
+    throw failure(400, 'INVALID_INPUT', 'Tọa độ bản đồ không hợp lệ.', { field: 'latitude' });
+  }
+  return { latitude, longitude };
 }
 
 function time(value, field, allowEndOfDay = false) {
@@ -106,7 +156,7 @@ function parseUpdatedAt(value) {
   return new Date(value);
 }
 
-function validateFacility(input, { allowMissingHours = false } = {}) {
+function validateFacility(input, { allowMissingHours = false, requireHotline = false } = {}) {
   requireObjectInput(input);
   if (input.is_active !== undefined && typeof input.is_active !== 'boolean') {
     throw failure(400, 'INVALID_INPUT', 'is_active phải là giá trị boolean.');
@@ -131,17 +181,29 @@ function validateFacility(input, { allowMissingHours = false } = {}) {
         || input.amenities.some((value) => typeof value !== 'string' || value.trim().length > 100))) {
     throw failure(400, 'INVALID_INPUT', 'Tiện ích phải là mảng tối đa 20 chuỗi.');
   }
-  if (input.hotline !== undefined && input.hotline !== null && input.hotline !== ''
-      && (typeof input.hotline !== 'string' || !/^\+?[\d ()-]{8,20}$/.test(input.hotline))) {
-    throw failure(400, 'INVALID_INPUT', 'Hotline không đúng định dạng.');
+  const hotlineProvided = input.hotline !== undefined && input.hotline !== null && input.hotline !== '';
+  const hotline = typeof input.hotline === 'string' ? input.hotline.trim() : '';
+  const hotlineDigits = hotline.replace(/\D/g, '').length;
+  if ((requireHotline && !hotline)
+      || (hotlineProvided && (typeof input.hotline !== 'string'
+        || !/^\+?[\d ()-]{8,20}$/.test(hotline)
+        || hotlineDigits < 8 || hotlineDigits > 15))) {
+    throw failure(
+      400,
+      'INVALID_INPUT',
+      'Hotline là bắt buộc và phải có từ 8 đến 15 chữ số.',
+      { field: 'hotline' }
+    );
   }
+  const coordinates = validateCoordinates(input);
   return {
     name: text(input.name, 'Tên cơ sở', 2, 160),
     address: text(input.address, 'Địa chỉ', 2, 500),
     district: text(input.district, 'Quận/huyện', 2, 120),
     opening_time: opening,
     closing_time: closing,
-    hotline: input.hotline ? input.hotline.trim() : null,
+    hotline: hotline || null,
+    ...coordinates,
     map_url: optionalUrl(input.map_url, 'Bản đồ'),
     image_url: optionalUrl(input.image_url, 'Ảnh'),
     amenities: JSON.stringify(input.amenities || []),
@@ -233,6 +295,23 @@ function createAdminFacilitiesService(pool) {
       [facilityId, courtName, exceptId || null, exceptId || null]
     );
     if (rows.length) throw failure(409, 'COURT_NAME_CONFLICT', 'Tên sân đã tồn tại trong cơ sở này.');
+  }
+
+  async function checkFacilityNameAndAddress(connection, values, exceptId) {
+    const [rows] = await connection.execute(
+      `SELECT id FROM facilities
+       WHERE LOWER(name) = LOWER(?) AND LOWER(address) = LOWER(?)
+         AND (? IS NULL OR id <> ?)
+       LIMIT 1 FOR UPDATE`,
+      [values.name, values.address, exceptId || null, exceptId || null]
+    );
+    if (rows.length) {
+      throw failure(
+        409,
+        'FACILITY_NAME_ADDRESS_CONFLICT',
+        'Tên cơ sở đã tồn tại tại địa chỉ này.'
+      );
+    }
   }
 
   async function synchronizeFacilityHours(connection, facilityId, values) {
@@ -391,7 +470,7 @@ function createAdminFacilitiesService(pool) {
       );
       const [rows] = await pool.execute(
         `SELECT f.id, f.name, f.address, f.district, f.hotline, f.opening_time,
-                f.closing_time, f.is_active, f.updated_at,
+                f.closing_time, f.image_url, f.is_active, f.updated_at,
                 COUNT(DISTINCT c.id) AS court_count,
                 COUNT(DISTINCT CASE
                   WHEN c.is_active = TRUE AND f.is_active = TRUE THEN c.id
@@ -410,6 +489,18 @@ function createAdminFacilitiesService(pool) {
          ORDER BY f.id DESC LIMIT ${safeLimit} OFFSET ${safeOffset}`,
         parameters
       );
+      if (rows.length) {
+        const facilityIds = rows.map((row) => String(row.id));
+        const placeholders = facilityIds.map(() => '?').join(', ');
+        const [images] = await pool.execute(
+          `SELECT facility_id, image_url AS url, sort_order, is_cover
+           FROM facility_images
+           WHERE facility_id IN (${placeholders})
+           ORDER BY facility_id ASC, sort_order ASC`,
+          facilityIds
+        );
+        attachFacilityImages(rows, images);
+      }
       return {
         facilities: rows.map((row) => ({
           ...row,
@@ -571,12 +662,23 @@ function createAdminFacilitiesService(pool) {
       const id = positiveId(rawId, 'facility');
       const [rows] = await pool.execute(
         `SELECT id, name, address, district, opening_time, closing_time, hotline,
+                latitude, longitude,
                 map_url, image_url, amenities, description, rules, cancellation_policy,
                 is_active, is_seed, created_at, updated_at
          FROM facilities WHERE id = ?`,
         [id]
       );
       if (!rows.length) throw failure(404, 'FACILITY_NOT_FOUND', 'Không tìm thấy cơ sở.');
+      const [images] = await pool.execute(
+        `SELECT facility_id, image_url AS url, sort_order, is_cover
+         FROM facility_images WHERE facility_id = ? ORDER BY sort_order ASC`,
+        [id]
+      );
+      const facilityRows = rows.map((row) => ({
+        ...row,
+        amenities: JSON.parse(row.amenities)
+      }));
+      attachFacilityImages(facilityRows, images);
       const [courts] = await pool.execute(
         `SELECT c.id, c.facility_id, c.name, c.sport_type, c.price_normal, c.price_peak,
                 c.description, c.is_active, c.is_seed, c.updated_at,
@@ -594,9 +696,10 @@ function createAdminFacilitiesService(pool) {
       );
       return {
         facility: {
-          ...rows[0],
+          ...facilityRows[0],
           id: String(rows[0].id),
-          amenities: JSON.parse(rows[0].amenities),
+          latitude: rows[0].latitude === null ? null : Number(rows[0].latitude),
+          longitude: rows[0].longitude === null ? null : Number(rows[0].longitude),
           is_active: Boolean(rows[0].is_active),
           updated_at: isoUtc(rows[0].updated_at)
         },
@@ -614,7 +717,10 @@ function createAdminFacilitiesService(pool) {
 
     async createFacility(input, adminUserId) {
       requireObjectInput(input);
-      const facility = validateFacility(input);
+      const facility = validateFacility(input, { requireHotline: true });
+      const images = validateFacilityImages(input.images) || [];
+      const cover = images.find((image) => image.is_cover);
+      if (cover) facility.image_url = cover.url;
       const courtsInput = input.courts;
       if (courtsInput !== undefined && !Array.isArray(courtsInput)) {
         throw failure(400, 'INVALID_INPUT', 'Danh sách sân không hợp lệ.');
@@ -624,18 +730,29 @@ function createAdminFacilitiesService(pool) {
         throw failure(400, 'INVALID_INPUT', 'Cần có ít nhất một sân và thông tin giá để tạo khung giờ.');
       }
       return transaction(async (connection) => {
+        await checkFacilityNameAndAddress(connection, facility);
         const [result] = await connection.execute(
           `INSERT INTO facilities
-             (name, address, district, opening_time, closing_time, hotline, map_url, image_url,
+             (name, address, district, opening_time, closing_time, hotline, latitude, longitude,
+              map_url, image_url,
               amenities, description, rules, cancellation_policy, is_active, is_seed,
               created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, FALSE, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))`,
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, FALSE, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))`,
           [facility.name, facility.address, facility.district, facility.opening_time,
-            facility.closing_time, facility.hotline, facility.map_url, facility.image_url,
+            facility.closing_time, facility.hotline, facility.latitude, facility.longitude,
+            facility.map_url, facility.image_url,
             facility.amenities, facility.description, facility.rules,
             facility.cancellation_policy, facility.is_active]
         );
         const facilityId = String(result.insertId);
+        for (const image of images) {
+          await connection.execute(
+            `INSERT INTO facility_images
+               (facility_id, image_url, sort_order, is_cover, created_at)
+             VALUES (?, ?, ?, ?, UTC_TIMESTAMP(3))`,
+            [facilityId, image.url, image.sort_order, image.is_cover]
+          );
+        }
         const hours = normalizedHours(facility.opening_time, facility.closing_time);
         for (const court of courts) {
           await checkCourtName(connection, facilityId, court.name);
@@ -670,12 +787,18 @@ function createAdminFacilitiesService(pool) {
       const expected = parseUpdatedAt(input.expected_updated_at);
       return transaction(async (connection) => {
         const current = await lockAndCheckUpdatedAt(connection, 'facilities', id, expected);
+        const images = validateFacilityImages(input.images);
         const values = validateFacility({
           ...current,
           amenities: JSON.parse(current.amenities),
           is_active: Boolean(current.is_active),
           ...input
         }, { allowMissingHours: true });
+        if (images !== undefined) {
+          const cover = images.find((image) => image.is_cover);
+          values.image_url = cover?.url || null;
+        }
+        await checkFacilityNameAndAddress(connection, values, id);
         const hoursChanged = String(current.opening_time).slice(0, 8) !== values.opening_time
           || String(current.closing_time).slice(0, 8) !== values.closing_time;
         if (current.is_active && !values.is_active) {
@@ -686,15 +809,28 @@ function createAdminFacilitiesService(pool) {
         if (hoursChanged) await synchronizeFacilityHours(connection, id, values);
         await connection.execute(
           `UPDATE facilities SET name = ?, address = ?, district = ?, opening_time = ?,
-             closing_time = ?, hotline = ?, map_url = ?, image_url = ?, amenities = ?,
+             closing_time = ?, hotline = ?, latitude = ?, longitude = ?, map_url = ?,
+             image_url = ?, amenities = ?,
              description = ?, rules = ?, cancellation_policy = ?, is_active = ?, is_seed = FALSE,
              updated_at = GREATEST(UTC_TIMESTAMP(3), TIMESTAMPADD(MICROSECOND, 1000, updated_at))
            WHERE id = ?`,
           [values.name, values.address, values.district, values.opening_time,
-            values.closing_time, values.hotline, values.map_url, values.image_url,
+             values.closing_time, values.hotline, values.latitude, values.longitude,
+             values.map_url, values.image_url,
             values.amenities, values.description, values.rules, values.cancellation_policy,
             values.is_active, id]
         );
+        if (images !== undefined) {
+           await connection.execute('DELETE FROM facility_images WHERE facility_id = ?', [id]);
+           for (const image of images) {
+             await connection.execute(
+               `INSERT INTO facility_images
+                  (facility_id, image_url, sort_order, is_cover, created_at)
+                VALUES (?, ?, ?, ?, UTC_TIMESTAMP(3))`,
+               [id, image.url, image.sort_order, image.is_cover]
+             );
+           }
+        }
         await writeAudit(connection, {
           adminUserId, action: 'FACILITY_UPDATE', resourceType: 'facility',
           resourceId: id, details: { is_active: Boolean(values.is_active) }

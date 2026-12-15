@@ -81,10 +81,29 @@
 }
 
 .matchmaking-card__owner {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
   margin-top: 0.75rem;
   color: #475569;
   font-size: 0.75rem;
   font-weight: 500;
+}
+
+.matchmaking-card__avatar {
+  width: 2rem;
+  height: 2rem;
+  flex: 0 0 2rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 50%;
+  background: #e2e8f0;
+  color: #334155;
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.matchmaking-card__owner-name {
+  min-width: 0;
 }
 
 .matchmaking-card__facility {

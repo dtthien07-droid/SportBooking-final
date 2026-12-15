@@ -119,3 +119,17 @@ test('pricing rules omit the unsupported weekend surcharge card and fill two col
   assert.match(html, /grid grid-cols-1 md:grid-cols-2 gap-space-md/);
   assert.equal((html.match(/data-admin-slot-price=/g) || []).length, 2);
 });
+
+test('price history filters, pagination, and recent-first modal are enabled', () => {
+  assert.match(html, /id="priceHistoryButton"[^>]*type="button"/);
+  assert.doesNotMatch(html, /Lịch sử đổi giá[^<]*Sắp có/);
+  assert.match(html, /id="priceHistoryFacility"/);
+  assert.match(html, /id="priceHistoryCourt"/);
+  assert.match(html, /id="priceHistoryFrom" type="date"/);
+  assert.match(html, /id="priceHistoryTo" type="date"/);
+  assert.match(page, /api\.getAdminPriceHistory\(/);
+  assert.match(page, /priceHistoryPrevious\.addEventListener/);
+  assert.match(page, /priceHistoryNext\.addEventListener/);
+  assert.match(page, /changed_by_name/);
+  assert.match(page, /Khung cao điểm/);
+});

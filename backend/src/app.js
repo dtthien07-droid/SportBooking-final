@@ -24,6 +24,8 @@ const createAdminRepository = require('./admin/admin.repository');
 const { createAdminService } = require('./admin/admin.service');
 const { createAdminFacilitiesService } = require('./admin/facilities.service');
 const { createAdminSlotsService } = require('./admin/slots.service');
+const { createFacilityImageStorage } = require('./admin/facility-image-storage');
+const { createFacilityGeocoder } = require('./admin/facility-geocoder');
 const createAdminRouter = require('./admin/admin.routes');
 const { writeAudit } = require('./admin/admin-audit');
 const createRequireAdmin = require('./auth/middleware/require-admin');
@@ -96,7 +98,12 @@ function createApp({
     emailDomainValidator: emailDomainValidator
       || (process.env.APP_ENV === 'test' ? testEmailDomainValidator : undefined)
   });
-  const profileService = createProfileService({ userRepository, passwords: passwordHelper });
+  const imageStorage = createFacilityImageStorage({ env });
+  const profileService = createProfileService({
+    userRepository,
+    passwords: passwordHelper,
+    imageStorage
+  });
   const facilitiesService = createFacilitiesService(facilitiesRepository, {
     matchmakingService
   });
@@ -109,6 +116,7 @@ function createApp({
   const adminRepository = createAdminRepository(pool);
   const adminFacilitiesService = createAdminFacilitiesService(pool);
   const adminSlotsService = createAdminSlotsService(pool);
+  const facilityGeocoder = createFacilityGeocoder();
   const adminService = createAdminService({
     adminRepository,
     bookingsRepository,
@@ -120,7 +128,10 @@ function createApp({
   const notificationsRepository = createNotificationsRepository(pool);
   const notificationsService = createNotificationsService(notificationsRepository);
   const reviewsRepository = createReviewsRepository(pool);
-  const reviewsService = createReviewsService(reviewsRepository, { writeAudit });
+  const reviewsService = createReviewsService(reviewsRepository, {
+    writeAudit,
+    imageStorage
+  });
   const sessionService = createSessionService({ sessionRepository });
   const cookieName = getCookieName(env);
   const secureCookie = getSecureCookieSetting(env);
@@ -161,6 +172,8 @@ function createApp({
     adminService,
     adminFacilitiesService,
     adminSlotsService,
+    facilityImageStorage: imageStorage,
+    facilityGeocoder,
     requireAuth,
     requireAdmin,
     logger
@@ -170,6 +183,13 @@ function createApp({
     response.redirect(302, '/dang-nhap.html');
   });
   const frontendRoot = path.resolve(__dirname, '../../frontend');
+  app.use('/uploads', express.static(path.resolve(__dirname, '../../infra/uploads'), {
+    fallthrough: false,
+    dotfiles: 'deny',
+    index: false,
+    maxAge: env.APP_ENV === 'production' ? '1y' : 0,
+    immutable: env.APP_ENV === 'production'
+  }));
   app.use(compression({
     threshold: 1024,
     filter(request, response) {
@@ -211,9 +231,21 @@ function createApp({
       return sendError(response, 400, 'INVALID_JSON', 'Request body must be valid JSON.');
     }
     if (error.type === 'entity.too.large') {
-      return sendError(response, 413, 'PAYLOAD_TOO_LARGE', 'Request body is too large.');
+      const imageUpload = [
+        '/api/v1/admin/facility-images/upload',
+        '/api/v1/users/me/avatar'
+      ].includes(request.path)
+        || /^\/api\/v1\/reviews\/\d+\/images$/.test(request.path);
+      return sendError(
+        response,
+        413,
+        imageUpload ? 'IMAGE_TOO_LARGE' : 'PAYLOAD_TOO_LARGE',
+        imageUpload ? 'Mỗi ảnh không được vượt quá 5 MB.' : 'Request body is too large.'
+      );
     }
-    if (Number.isInteger(error.status) && error.status >= 400 && error.status < 500) {
+    if (Number.isInteger(error.status)
+        && error.status >= 400 && error.status < 600
+        && (error.status < 500 || error.expose === true)) {
       return sendError(
         response,
         error.status,

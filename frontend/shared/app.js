@@ -122,9 +122,7 @@
       errors.password = 'Mật khẩu cần có ít nhất 8 ký tự và tối đa 72 byte UTF-8.';
     }
     if (values.password !== values.confirmPassword) errors.confirmPassword = 'Mật khẩu nhập lại chưa khớp.';
-    if (!values.gender) errors.gender = 'Vui lòng chọn giới tính.';
     if (!values.favorite_sport) errors.favorite_sport = 'Vui lòng chọn môn thể thao.';
-    if (!values.skill_level) errors.skill_level = 'Vui lòng chọn trình độ.';
     if (!values.termsAccepted) errors.termsAccepted = 'Bạn cần đồng ý với điều khoản để đăng ký.';
     return errors;
   }
@@ -311,9 +309,9 @@
             email: values.email,
             phone: values.phone.trim(),
             password: values.password,
-            gender: values.gender,
+            gender: values.gender || null,
             favorite_sport: values.favorite_sport,
-            skill_level: values.skill_level,
+            skill_level: values.skill_level || null,
             termsAccepted: values.termsAccepted === 'on'
           })
         });
@@ -331,6 +329,7 @@
       {
         name: 'gender',
         selector: '.gender-card',
+        clearButton: '[data-clear-choice="gender"]',
         selectedClasses: ['bg-surface-container-lowest', 'shadow-md', 'border-primary/20'],
         unselectedClasses: ['bg-surface-container-low', 'shadow-sm', 'border-transparent'],
         updateCard(card, selected) {
@@ -356,6 +355,7 @@
       {
         name: 'skill_level',
         selector: '.level-card',
+        clearButton: '[data-clear-choice="skill_level"]',
         selectedClasses: ['bg-surface-container-lowest', 'shadow-md', 'active-level', 'border-primary/20'],
         unselectedClasses: ['bg-surface', 'hover:bg-surface-container-high', 'shadow-sm', 'border-transparent'],
         updateCard(card, selected) {
@@ -406,6 +406,12 @@
       form.querySelectorAll(`input[type="radio"][name="${group.name}"]`).forEach((radio) => {
         radio.addEventListener('change', update);
       });
+      form.querySelector(group.clearButton || '[data-clear-choice="none"]')
+        ?.addEventListener('click', () => {
+          form.querySelectorAll(`input[type="radio"][name="${group.name}"]`)
+            .forEach((radio) => { radio.checked = false; });
+          update();
+        });
       update();
     });
   }

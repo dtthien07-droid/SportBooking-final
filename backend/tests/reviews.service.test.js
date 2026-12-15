@@ -26,6 +26,9 @@ function createRepository(overrides = {}) {
     async getOwnReview() {
       return { kind: 'NONE', bookingStatus: 'COMPLETED' };
     },
+    async listReviewImagesByReviewIds() {
+      return [];
+    },
     async getSummary() {
       return { averageRating: 4.5, totalReviews: 2, ratingDistribution: { 1: 0, 2: 0, 3: 0, 4: 1, 5: 1 } };
     },
@@ -71,6 +74,101 @@ test('review reports unsupported payload fields explicitly', async () => {
       && error.message.includes('rating, comment và is_anonymous')
       && error.details.fields.includes('isAnonymous')
   );
+});
+
+test('public review serialization never exposes an anonymous reviewer avatar', async () => {
+  const service = createReviewsService(createRepository({
+    async listPublic() {
+      return {
+        total: 2,
+        rows: [
+          {
+            id: 1,
+            rating: 5,
+            comment: 'Ẩn danh',
+            reviewer_name: 'Người chơi ẩn danh',
+            is_anonymous: 1,
+            reviewer_avatar_url: '/uploads/avatars/private-avatar.png'
+          },
+          {
+            id: 2,
+            rating: 4,
+            comment: 'Công khai',
+            reviewer_name: 'Người chơi',
+            is_anonymous: 0,
+            reviewer_avatar_url: '/uploads/avatars/avatar-public.png'
+          }
+        ]
+      };
+    }
+  }));
+
+  const result = await service.listPublic(12);
+  assert.equal(result.reviews[0].is_anonymous, true);
+  assert.equal(result.reviews[0].reviewer_avatar_url, null);
+  assert.equal(result.reviews[1].is_anonymous, false);
+  assert.equal(result.reviews[1].reviewer_avatar_url, '/uploads/avatars/avatar-public.png');
+});
+
+test('review image upload is limited to the owner and at most three images', async () => {
+  const images = [];
+  const uploads = [];
+  const repository = createRepository({
+    async findReviewForImages(_connection, reviewId) {
+      return { id: reviewId, user_id: 7, status: 'VISIBLE' };
+    },
+    async countReviewImages() {
+      return images.length;
+    },
+    async insertReviewImage(_connection, input) {
+      const image = {
+        id: images.length + 1,
+        review_id: input.reviewId,
+        url: input.url,
+        image_order: input.imageOrder,
+        created_at: '2026-12-14T00:00:00.000Z'
+      };
+      images.push(image);
+      return image;
+    }
+  });
+  const service = createReviewsService(repository, {
+    imageStorage: {
+      async upload(input) {
+        uploads.push(input);
+        return { url: `/uploads/reviews/review-${uploads.length}.png` };
+      },
+      async deleteByUrl() {
+        return true;
+      }
+    }
+  });
+
+  await assert.rejects(
+    service.addReviewImage({ id: 8 }, 12, {
+      contentType: 'image/png',
+      bytes: Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])
+    }),
+    (error) => error.status === 403 && error.code === 'FORBIDDEN'
+  );
+  assert.equal(uploads.length, 0);
+
+  for (let index = 0; index < 3; index += 1) {
+    const image = await service.addReviewImage({ id: 7 }, 12, {
+      contentType: 'image/png',
+      bytes: Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])
+    });
+    assert.equal(image.image_order, index + 1);
+  }
+  await assert.rejects(
+    service.addReviewImage({ id: 7 }, 12, {
+      contentType: 'image/png',
+      bytes: Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])
+    }),
+    (error) => error.status === 409 && error.code === 'REVIEW_IMAGE_LIMIT'
+  );
+  assert.equal(uploads.length, 3);
+  assert.ok(uploads.every((input) => input.category === 'reviews'));
 });
 
 test('review accepts no comment and normalizes blank or null comments to null', async () => {

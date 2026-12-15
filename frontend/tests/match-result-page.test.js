@@ -46,7 +46,8 @@ function createPageHarness({ getMatchResult, requestId = '12' }) {
       formatLabel: (format) => ({ SINGLES: 'Đơn', DOUBLES: 'Đôi' }[format] || ''),
       formatDateVi: (date) => date,
       formatTimeRange: (start, end) => `${start} – ${end}`
-    }
+    },
+    SportBookingAvatar: { renderAvatar() {} }
   };
   const document = { getElementById };
   const context = vm.createContext({

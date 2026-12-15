@@ -2,6 +2,7 @@
 
 const { hashToken } = require('../session.service');
 const { readCookie } = require('../session.cookie');
+const { formatGender, formatSkillLevel } = require('../profile-labels');
 
 function createAuthError(status, code, message) {
   const error = new Error(message);
@@ -49,8 +50,11 @@ function createRequireAuth({ sessionRepository, cookieName, secureCookie = false
         email: session.email,
         phone: session.phone,
         gender: session.gender,
+        genderLabel: formatGender(session.gender),
         skillLevel: session.skill_level,
+        skillLevelLabel: formatSkillLevel(session.skill_level),
         favoriteSport: session.favorite_sport,
+        avatarUrl: session.avatar_url || null,
         role: session.role
       }
     };

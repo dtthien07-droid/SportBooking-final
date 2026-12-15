@@ -22,7 +22,7 @@ test('facility form normalizes amenities and permits 24:00 close time', () => {
     district: 'Quận mẫu',
     opening_time: '06:00',
     closing_time: '24:00',
-    hotline: '',
+    hotline: '+84 912 345 678',
     map_url: '/assets/map.png',
     image_url: '',
     amenities: 'Bãi xe\nPhòng thay đồ\n',
@@ -40,11 +40,17 @@ test('facility form normalizes amenities and permits 24:00 close time', () => {
 test('facility forms reject invalid hours, unsafe URLs, and excessive amenities', () => {
   const base = {
     name: 'Cơ sở A', address: 'Đường mẫu', district: 'Quận mẫu',
-    opening_time: '06:00', closing_time: '22:00', hotline: '',
+    opening_time: '06:00', closing_time: '22:00', hotline: '+84 912 345 678',
     map_url: '', image_url: '', amenities: '', description: '', rules: '',
     cancellation_policy: '', is_active: true
   };
   assert.throws(() => state.normalizeFacilityForm({ ...base, closing_time: '05:00' }), /nhỏ hơn/);
+  assert.throws(
+    () => state.normalizeFacilityForm({ ...base, hotline: '' }, { requireHotline: true }),
+    /hotline/i
+  );
+  assert.equal(state.normalizeFacilityForm({ ...base, hotline: '' }).hotline, '');
+  assert.throws(() => state.normalizeFacilityForm({ ...base, hotline: 'abcdefgh' }), /hotline/i);
   assert.throws(
     () => state.normalizeFacilityForm({ ...base, opening_time: '06:26' }),
     (error) => error.field === 'opening_time' && /giờ tròn/.test(error.message)
@@ -58,6 +64,46 @@ test('facility forms reject invalid hours, unsafe URLs, and excessive amenities'
     ...base,
     amenities: Array.from({ length: 21 }, (_, index) => `Mục ${index}`).join('\n')
   }), /tối đa 20/);
+  assert.deepEqual(
+    [state.normalizeFacilityForm({ ...base, latitude: '10.762622', longitude: '106.660172' }).latitude,
+      state.normalizeFacilityForm({ ...base, latitude: '10.762622', longitude: '106.660172' }).longitude],
+    [10.762622, 106.660172]
+  );
+  assert.throws(
+    () => state.normalizeFacilityForm({ ...base, latitude: '91', longitude: '106' }),
+    /tọa độ/i
+  );
+  assert.throws(
+    () => state.normalizeFacilityForm({ ...base, latitude: '10', longitude: '' }),
+    /tọa độ/i
+  );
+});
+
+test('facility image validation checks file type, size, and actual signatures', async () => {
+  const png = new Blob([
+    new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 1])
+  ], { type: 'image/png' });
+  assert.equal(await state.validateFacilityImageFile(png), png);
+  const mislabeled = new Blob(['not a png'], { type: 'image/png' });
+  await assert.rejects(state.validateFacilityImageFile(mislabeled), /không khớp/);
+  const unsupported = new Blob(['<svg/>'], { type: 'image/svg+xml' });
+  await assert.rejects(state.validateFacilityImageFile(unsupported), /JPG, PNG hoặc WEBP/);
+  const oversized = new Blob([new Uint8Array(state.MAX_IMAGE_BYTES + 1)], { type: 'image/png' });
+  await assert.rejects(state.validateFacilityImageFile(oversized), /5 MB/);
+});
+
+test('facility preview and image controls use draft state without saving', () => {
+  assert.match(page, /function showFacilityPreview\(\)/);
+  assert.match(page, /facilityImages\.map\(\(image, index\)/);
+  assert.match(page, /el\.preview\.addEventListener\('click', showFacilityPreview\)/);
+  assert.doesNotMatch(html, /Xem trước[^<]*Sắp có/);
+  const drawerStart = html.indexOf('id="facility-drawer-backdrop"');
+  const drawerEnd = html.indexOf('id="facilityPreviewBackdrop"');
+  assert.ok(drawerStart >= 0 && drawerEnd > drawerStart);
+  assert.doesNotMatch(html.slice(drawerStart, drawerEnd), /lh3\.googleusercontent\.com/);
+  assert.match(html, /facilityImageFiles" type="file" accept="image\/jpeg,image\/png,image\/webp" multiple/);
+  assert.match(html, /facilityMap" class="admin-facility-map"/);
+  assert.match(page, /api\.geocodeFacilityAddress\(address\)/);
 });
 
 test('facility review ratings use the shared one-decimal display formatter', () => {
@@ -136,6 +182,28 @@ test('facility row model and summary use the exact facility and keep zero values
   assert.equal(state.buildFacilityRowModel({
     id: '23', name: 'Chưa có sân', court_count: 0, active_court_count: 0
   }).no_courts, true);
+});
+
+test('facility cover resolution prefers the marked cover, then legacy image, then placeholder', () => {
+  const images = [
+    { url: '/uploads/facilities/second.webp', sort_order: 1, is_cover: false },
+    { url: '/uploads/facilities/first.webp', sort_order: 0, is_cover: true }
+  ];
+  assert.equal(state.resolveFacilityCover(images, '/legacy.jpg'), '/uploads/facilities/first.webp');
+  assert.equal(state.resolveFacilityCover(
+    [{ url: '/uploads/facilities/second.webp', is_cover: false }],
+    '/legacy.jpg'
+  ), '/legacy.jpg');
+  assert.equal(state.resolveFacilityCover([], ''), null);
+});
+
+test('facility thumbnails and detail pages use the resolved cover and replace broken images', () => {
+  assert.match(page, /facilityState\.resolveFacilityCover\(facility\.images, facility\.image_url\)/);
+  assert.match(page, /facilityPreviewCoverPlaceholder/);
+  assert.match(page, /image\.addEventListener\('error'/);
+  assert.match(searchPage, /image\.addEventListener\('error'/);
+  assert.match(homePage, /image\.addEventListener\('error'/);
+  assert.match(detailPage, /const imageUrl = safeImageUrl\(facility\.image_url\)/);
 });
 
 test('facility deletion confirmation, no-court status, and facility summary are pure models', () => {
@@ -244,14 +312,12 @@ test('facility summary, table order, statuses, and row actions use live admin da
   assert.match(html, /Tạm khóa/);
   assert.doesNotMatch(tableHead, /Môn thể thao|Đơn giá TB/);
   const addButton = html.match(/<button\b[^>]*id="open-drawer-btn"[^>]*>[\s\S]*?<\/button>/)?.[0] || '';
-  assert.match(addButton, /disabled/);
-  assert.match(addButton, /aria-disabled="true"/);
-  assert.match(addButton, /class="admin-mockup-soon">Sắp có<\/span>/);
+  assert.doesNotMatch(addButton, /disabled|aria-disabled|Sắp có/);
+  assert.match(page, /drawerAdd\.addEventListener\('click', \(\) => openFacilityDialog\(\)\)/);
   assert.match(html, /Quản lý thông tin cơ sở, sân bãi và trạng thái hoạt động\./);
   assert.doesNotMatch(page, /(?:edit|remove)\.disabled = true;/);
   assert.match(page, /edit\.addEventListener\('click', \(\) => openFacilityDialog\(facility\.id\)\)/);
   assert.match(page, /remove\.addEventListener\('click', \(\) => deleteFacility\(facility\)\)/);
-  assert.doesNotMatch(page, /open-drawer-btn'\)\?\.addEventListener/);
   assert.match(page, /SportBookingIcons\.createIcon\('delete'/);
   assert.match(page, /expected_updated_at: facility\.updated_at/);
   assert.match(page, /function confirmStatusChange/);

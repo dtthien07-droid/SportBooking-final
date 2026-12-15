@@ -335,6 +335,8 @@ function createHistoryPageRuntime(
     'review-modal', 'review-modal-close',
     'review-modal-court', 'review-form', 'review-rating', 'review-comment',
     'review-comment-count', 'review-name-public', 'review-name-anonymous',
+    'review-images-input', 'review-images-dropzone', 'review-images-preview',
+    'review-images-progress', 'review-images-status',
     'review-error', 'review-submit'
   ];
   const elements = new Map(ids.map((id) => [id, new FakeNode()]));

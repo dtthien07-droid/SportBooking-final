@@ -30,6 +30,8 @@ function createAdminRouter({
   adminService,
   adminFacilitiesService,
   adminSlotsService,
+  facilityImageStorage,
+  facilityGeocoder,
   requireAuth,
   requireAdmin,
   logger = console
@@ -81,9 +83,33 @@ function createAdminRouter({
     ));
   });
 
+  router.get('/facilities/geocode', requireAuth, requireAdmin, async (request, response) => {
+    response.set('Cache-Control', 'no-store');
+    response.json(await facilityGeocoder.geocode(request.query.address));
+  });
+
   router.get('/facilities/:id', requireAuth, requireAdmin, adminEtag, async (request, response) => {
     response.json(await adminFacilitiesService.getFacility(request.params.id));
   });
+
+  router.post(
+    '/facility-images/upload',
+    requireAuth,
+    requireAdmin,
+    express.raw({ type: ['image/jpeg', 'image/png', 'image/webp'], limit: '5mb' }),
+    async (request, response) => {
+      if (!Buffer.isBuffer(request.body)) {
+        const error = new Error('Chỉ nhận ảnh JPG, PNG hoặc WEBP.');
+        error.status = 400;
+        error.code = 'INVALID_IMAGE';
+        throw error;
+      }
+      response.status(201).json(await facilityImageStorage.upload({
+        contentType: request.get('content-type'),
+        bytes: request.body
+      }));
+    }
+  );
 
   router.post('/facilities', requireAuth, requireAdmin, async (request, response) => {
     response.status(201).json(await adminFacilitiesService.createFacility(
@@ -183,6 +209,10 @@ function createAdminRouter({
       request.auth.user.id,
       { dryRun: request.query.dry_run === 'true' }
     ));
+  });
+
+  router.get('/price-history', requireAuth, requireAdmin, adminEtag, async (request, response) => {
+    response.json(await adminSlotsService.listPriceHistory(request.query));
   });
 
   router.patch('/courts/:id', requireAuth, requireAdmin, async (request, response) => {

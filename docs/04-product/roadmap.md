@@ -9,7 +9,7 @@ Trạng thái: Chưa làm / Đang làm / Xong / Hoàn thành (local)
 |---|---|---|---|---|---|
 | 1 | Đăng ký, đăng nhập, phân quyền, hồ sơ | FR-01, FR-03 | Cốt lõi | Hoàn thành (local) | N1–N4: đăng ký/đăng nhập, phân quyền, hồ sơ và hai trang pháp lý công khai; dialog đăng ký đọc trực tiếp toàn văn, chỉ đồng ý sau khi đọc hết cả hai; hồ sơ lưu/hiện/cập nhật giới tính, môn và trình độ; email chuẩn hóa và kiểm tra DNS theo quy tắc fail-open mạng/time-out. Người dùng xác nhận kiểm tra thủ công local: đăng ký, đăng nhập, hồ sơ, phân quyền, Điều khoản và Chính sách đều đạt (14/12/2026). Backend tests 202/202; frontend tests 372/372. Migration `users.favorite_sport VARCHAR(32) NULL` đã chạy trên `sportbooking_test` và `sportbooking_dev` local; chưa chạy trên Render/TiDB. |
 | 2 | Seed 29 sân, khung giờ, API sân, trang chủ, tìm sân | FR-04, FR-05 | Cốt lõi | Xong | API khách cho danh sách/trang chủ/tìm sân/chi tiết chỉ công khai cơ sở đang mở có ít nhất một sân con hoạt động; dùng `Cache-Control: no-store`; cơ sở không đủ điều kiện trả 404 ở trang chi tiết. Job tự sinh khung giờ nền mỗi giờ theo `SLOT_DAYS_AHEAD` (mặc định 14, UTC+7), đọc giờ hoạt động từng cơ sở và giá từng sân, chỉ chèn khung thiếu, bỏ khung đã qua, giữ nguyên LOCKED/BOOKED. 09/12/2026 đã sinh 5.941 slot cho 09/12–22/12/2026; chạy lần hai zero slot. |
-| 3 | Admin quản lý cơ sở, sân, khung giờ, giá | FR-04 | Cốt lõi | Đang làm | KPI đếm tổng/mở/khóa cơ sở toàn hệ thống; tỷ lệ lấp đầy giữ nguyên; polling 5 giây. Cơ sở không có sân con vẫn hiện trong admin với nhãn “Chưa có sân”. Sửa/xóa cơ sở đã nối UI với API; sửa/xóa sân dùng validation, optimistic timestamp và audit; không xóa sân có booking history. Xóa cơ sở vẫn chặn mọi lịch sử booking và giữ thứ tự booking_slots → time_slots → courts → facilities. Khóa/mở cơ sở giữ nguyên. Backend unit 53/53, frontend 239/239; integration và kiểm tra trình duyệt chưa chạy để tránh kết nối ngoài máy/sinh lịch. |
+| 3 | Admin quản lý cơ sở, sân, khung giờ, giá | FR-04 | Cốt lõi | Đang làm | Đã triển khai giao diện thêm/sửa/xóa/khóa cơ sở và sân, preview, upload gallery ảnh, geocoding/map, cập nhật qua polling và modal lịch sử giá. Xóa cơ sở/sân bị chặn nếu từng có booking history; đề xuất tạm khóa. Giá mới cập nhật các slot AVAILABLE tương lai trong transaction cùng lịch sử giá và audit; slot LOCKED/BOOKED và snapshot đơn cũ giữ nguyên. Migration 014 (gallery) và 015 (price_history) đã chạy/xác minh trên sportbooking_test local, chưa chạy Render. Test hiện tại: frontend 386/386, backend 216/216. Chưa kiểm tra thủ công giao diện trên local hoặc Render; giữ trạng thái Đang làm đến khi xác nhận. |
 | 4 | Đặt sân, giữ chỗ 10 phút, chống đặt trùng | FR-06, FR-12 | Cốt lõi | Hoàn thành (local) | Booking flow backend and integration coverage are implemented. Pending booking conflicts include `pending_booking_id` and `remaining_seconds`; expired PENDING holds are expired and released inside the create transaction; authenticated `GET /bookings/pending` returns only the caller's active hold. The shared header shows the active hold, countdown, continue-payment and cancel actions on every authenticated page using the shared header, except the documented hidden pages; create/cancel/successful payment refresh it immediately. `npm test` on `sportbooking_test`: 34/34. Người dùng xác nhận kiểm tra trình duyệt local ngày 14/12/2026: đặt sân, chặn đặt trùng, hết hạn giữ chỗ và hủy đơn đạt; trang thanh toán kiểm tra lại trạng thái từ server khi countdown về 00:00, giữ luồng thành công nếu đã thanh toán, và chuyển đơn chưa thanh toán sang thông báo hết hạn với tự chuyển về trang chủ sau 5 giây. Người dùng xác nhận thêm các tiêu chí 4.1–4.3, 4.7 (bao gồm tài khoản khác thấy khung giờ đang giữ) và 4.8 đều đạt local. |
 | 5 | Thanh toán giả lập, vé QR | FR-07 | Cốt lõi | Hoàn thành (local) | Trang thanh toán lấy Bước 2 từ mockup, hiển thị dữ liệu API; nút xác nhận gửi SUCCESS, FAILURE chỉ hiện với `?demo=1`. QR chuyển khoản được vẽ cục bộ từ `SPORTBOOKING|<booking_code>|<amount_due>`, không phải VietQR; QR vé vẫn encode mã booking. Thanh bước dùng chung trên `dat-san.html`, `thanh-toan.html` và `dat-san-thanh-cong.html`. Frontend tests 26/26, `npm test` trên `sportbooking_test` 34/34; người dùng xác nhận kiểm tra trình duyệt local ngày 14/12/2026: thanh toán và vé QR đạt. Thông báo thuộc module 8; hủy/hoàn tiền thuộc module 6. |
 | 6 | Hủy và hoàn tiền | FR-08 | Cốt lõi | Xong | Hủy PENDING/CONFIRMED trong transaction; hoàn 100%/50%/0% trên `paid_amount`, preview chỉ chủ đơn, giải phóng slot và xóa `match_preference`; job chuyển đơn đủ giờ sang COMPLETED mỗi phút. Preview có `seconds_until_start` và `server_time`; popup có đếm ngược/mức hoàn và khóa hủy khi đã bắt đầu. Migration 006 đã áp dụng/xác minh trên `sportbooking_test`; backend `npm test` 52/52 hai lượt; người dùng xác nhận kiểm tra hủy đơn trên trình duyệt local ngày 14/12/2026. Quy tắc hoàn tiền/preview chưa được xác nhận trong lượt kiểm tra này. |
@@ -18,16 +18,47 @@ Trạng thái: Chưa làm / Đang làm / Xong / Hoàn thành (local)
 | 9 | Đánh giá sân | FR-18 | Nâng cao | Hoàn thành (local) | Review theo trạng thái booking `COMPLETED`, giới hạn một review/booking; hỗ trợ tạo/sửa, ẩn danh, summary/list công khai và quản trị ẩn review. Test backend `npm test` trên `sportbooking_test`: 194/194; frontend: 345/345 (14/12/2026). Giao diện Module 9 do người dùng kiểm tra thủ công trên local và xác nhận đạt. Chưa triển khai Render/TiDB. |
 | 10 | Admin: dashboard, quản lý user, booking ngoại lệ | FR-10, FR-11, FR-19 | Cốt lõi | Xong | Sửa ghi admin, thông báo cho khách và đồng bộ giờ/giá đã qua HTTP tests tập trung trên `sportbooking_test`; không migration/đổi schema. `node --check`: 127 file đạt. Bổ sung xuất Excel dùng module chung cho Dashboard, Người dùng, Cơ sở & Sân, Khung giờ & Giá; Đơn đặt sân giữ xuất hiện tại qua module chung. Backend `npm test`: 93/93; frontend: 232/232. Schema `sportbooking_dev` đã đối chiếu chỉ đọc, đủ bảng/cột; không migration/đổi schema. Kiểm thử thủ công trên trình duyệt ngày 15/11/2026 (người dùng xác nhận): đăng nhập, phân quyền và các chức năng chính hoạt động; không còn lỗi JavaScript ảnh hưởng nghiệp vụ. Bổ sung lọc booking hợp lệ theo user tồn tại và cutoff 2026-11-15 17:00 UTC; `sportbooking` SELECT xác nhận 66 tổng → 2 hợp lệ, các kỳ today/7d/30d đều khớp dashboard/danh sách/sáu nhóm trạng thái; 2 slot đặt hợp lệ trong tuần 16–22/11. |
 | 11 | Tìm đối, ghép, nới lỏng | FR-13–15 | Nâng cao | Hoàn thành (local) | Luồng tìm/ghép/nới lỏng, lịch sử và quyền A/B đã được kiểm thử trên local; liên hệ chỉ trả cho hai bên ở `MATCHED`, trạng thái Hết hạn/Đã hủy tách biệt, yêu cầu bóng đá khai trình độ đội và đội nam/nữ. Vai trò xin ghép theo thể thức: `SINGLES` → `INDIVIDUAL`, `DOUBLES` → `TEAM_REP`; backend xác thực và request cũ không có `format` vẫn tương thích. Người dùng xác nhận kiểm tra thủ công thay đổi vai trò trên local đạt. Trang kết quả ghép chỉ hiển thị tên cơ sở/sân một lần khi trùng; giao diện thay đổi này **CHƯA XEM**. Backend `npm test` trên `sportbooking_test`: 205/205; frontend hiện tại: 381/381. Giao diện Module 11 do người dùng kiểm tra thủ công trên local và xác nhận đạt; người dùng cũng xác nhận lịch ngày 27/12 đã có khung giờ. Chưa triển khai Render/TiDB; cần áp dụng/xác minh migration 011 và 012 trên đúng môi trường trước khi deploy. |
-| 12 | Realtime (polling 5 giây) | FR-16 | Nâng cao | Đang làm | Có poll dữ liệu 5s: header khách — chuông + banner giữ chỗ (`shared/header.js:296`, dừng khi tab ẩn); lưới khung giờ (`chi-tiet-san.js:760–764`); lịch sử (`booking/booking-history-page.js:669`); chi tiết đơn (`booking/booking-detail-page.js:399`); trang tìm đối (`matchmaking/matchmaking-page.js`, dừng khi tab ẩn); 5 trang admin qua `admin/admin-shell.js:114` (mặc định 5000ms, lùi 10/20/30s khi lỗi) với ETag/304. Không poll dữ liệu (chủ đích — trang tĩnh hoặc chỉ đếm ngược): trang chủ, tìm sân, danh sách thông báo (chuông vẫn poll qua header), vé điện tử, hoàn tất, hồ sơ, thanh toán (chỉ đếm ngược 250ms). Kiểm tra trình duyệt: **Chờ người dùng xác nhận**. |
+| 12 | Realtime (polling 5 giây) | FR-16 | Nâng cao | Hoàn thành (local) | Có poll dữ liệu 5s: header khách — chuông + banner giữ chỗ (`shared/header.js:296`, dừng khi tab ẩn); lưới khung giờ (`chi-tiet-san.js:760–764`); lịch sử (`booking/booking-history-page.js:669`); chi tiết đơn (`booking/booking-detail-page.js:399`); trang tìm đối (`matchmaking/matchmaking-page.js`, dừng khi tab ẩn); 5 trang admin qua `admin/admin-shell.js:114` (mặc định 5000ms, lùi 10/20/30s khi lỗi) với ETag/304. Người dùng xác nhận kiểm tra thủ công Module 12 trên local bằng hai trình duyệt và hai tài khoản, đều đạt. Không áp dụng polling theo thiết kế (trang tĩnh hoặc chỉ đếm ngược): trang chủ, tìm sân, danh sách thông báo (chuông vẫn poll qua header), vé điện tử, hoàn tất, hồ sơ, thanh toán (chỉ đếm ngược 250ms). Chỉ xác nhận hoàn thành trên local; chưa có xác nhận triển khai Render/TiDB. |
 | 13 | Hotline và trạng thái vé điện tử | FR-07, FR-09 | Cốt lõi | Xong | Đồng bộ hotline nền tảng qua `SportBookingConstants` + `shared/footer.js`; đối chiếu trạng thái vé với dữ liệu thật `booking_tickets` và `payment_status`, còn hiển thị `VÉ ĐÃ VÔ HIỆU` khi đơn đã hủy/hoàn tiền, đồng bộ giữa lịch sử và chi tiết. Footer gán hotline sau khi mount; vé thiếu mã QR và lỗi dựng đơn được xử lý riêng, không làm sập danh sách. |
-| 14 | Quên mật khẩu, tin tức RSS, email | | Tùy chọn | Chưa làm | Làm sau cùng |
+| 14 | Quên mật khẩu, tin tức RSS, email | | Tùy chọn | Chưa làm | Làm sau cùng. Hướng phát triển: Admin tạo tài khoản chủ sân/nhân viên. |
 
 Khoảng cách đã biết giữa mockup/tài liệu và code (link trang cũ ở `profile/profile.html:22`, chữ Tennis/VIP/"bán kính 5km" còn sót, hàng mẫu admin bị JS thay khi tải…) được liệt kê đầy đủ tại Guide mục 9.7, ghi nhận 15/11/2026 — chưa sửa code.
+
+## Áp dụng migration 014/015 cho local
+
+Trước khi cập nhật schema `sportbooking_dev`, sao lưu database và xác nhận `backend/.env` đang trỏ đúng DB local. Chạy từ thư mục gốc repository:
+
+```powershell
+node infra/database/migrate-facility-images.js --database=sportbooking_dev
+node infra/database/migrate-price-history.js --database=sportbooking_dev
+```
+
+Hai script kiểm tra schema sau khi chạy và có thể chạy lặp lại; chỉ cho phép `sportbooking_dev` hoặc `sportbooking_test`. Không nhắm `sportbooking_test` khi đang cập nhật local dev. Với bản online, áp dụng các SQL migration 014 và 015 bằng quy trình migration production đã duyệt **trước khi deploy ứng dụng**; các script local trên cố ý từ chối database production.
 
 ## Module 3 frontend: Chi tiết sân và lưới chọn khung giờ
 
 Ghi chú: Module 3 frontend theo phạm vi màn hình; hàng số 3 trong bảng roadmap tổng thể vẫn là module Admin và không thay đổi.
 Trạng thái chung: **Hoàn thành (local)** theo xác nhận kiểm thử thủ công của người dùng ngày 14/12/2026.
+
+## Hạng mục bổ sung — Ảnh đại diện
+
+| Việc | Trạng thái | Ghi chú |
+|---|---|---|
+| Upload/xóa avatar qua kho ảnh dùng chung và endpoint chỉ dành cho chủ tài khoản | Code và test tự động xong; chờ kiểm thủ công local | Migration 016 `users.avatar_url` đã chạy/xác minh lặp lại trên `sportbooking_test` và `sportbooking_dev`; backup dev ở `infra/backups/sportbooking_dev_before_016_017.sql`; không chạy production. |
+| Hiển thị avatar trên hồ sơ, header, Admin, đánh giá công khai và Tìm đối/Ghép kèo | Code và test tự động xong; chờ kiểm thủ công local | Backend 227/227, frontend 393/393; polling header 5 giây; avatar đánh giá ẩn danh không được trả về client. Chưa kiểm Render. |
+
+## Hạng mục bổ sung — Ảnh đính kèm đánh giá
+
+| Việc | Trạng thái | Ghi chú |
+|---|---|---|
+| Upload/xóa tối đa 3 ảnh trên đánh giá của chủ đơn | Code và test tự động xong; chờ kiểm thủ công local | Migration 017 `review_images` đã chạy/xác minh lặp lại trên `sportbooking_test` và `sportbooking_dev`; backup dev ở `infra/backups/sportbooking_dev_before_016_017.sql`; không chạy production. |
+| Hiển thị ảnh ở chi tiết sân và Admin; ẩn cùng review ẩn | Code và test tự động xong; chờ kiểm thủ công local | Backend review tests 21/21; frontend 393/393. JPG/PNG/WEBP, kiểm MIME/chữ ký, giới hạn 5 MB/ảnh, progress, kéo-thả, preview và xóa từng ảnh. Chưa kiểm Render. |
+
+## Hạng mục bổ sung — Chân trang hồ sơ cá nhân
+
+| Việc | Trạng thái | Ghi chú |
+|---|---|---|
+| Bỏ dòng tagline cũ chỉ có trong trang hồ sơ | Code và test tự động xong; chờ kiểm thủ công local | Chân trang cũ là markup riêng, không phải component chung. Giữ nguyên `shared/footer.js` và khoảng đệm dưới trang; frontend 394/394. Chưa kiểm Render. |
 
 | # | Việc | Trạng thái | Ghi chú |
 |---|---|---|---|
@@ -35,6 +66,7 @@ Trạng thái chung: **Hoàn thành (local)** theo xác nhận kiểm thử th�
 | 3.2 | Nối trang chi tiết, sân con, trạng thái lịch và lựa chọn khung liền kề | Hoàn thành (local) | Người dùng xác nhận kiểm thử thủ công Module 3 trên local đạt. |
 | 3.3 | Test lựa chọn giờ liền kề, không liền kề, bỏ đầu/giữa/cuối | Xong | 4/4 test `frontend/tests/slot-selection.test.js` đạt. |
 | 3.4 | Smoke test giao diện với API đang chạy tại localhost:3000 | Hoàn thành (local) | Người dùng xác nhận kiểm thử thủ công trên local đạt; không đánh dấu cho môi trường Render/TiDB. |
+| 3.5 | Đồng bộ ảnh bìa giữa Admin, API cơ sở, tìm sân và chi tiết sân | Xong | Backend/frontend tự động 219/219 và 388/388; chưa kiểm thủ công trên local/Render. |
 
 ## Module 4: Đặt sân, giữ chỗ, chống đặt trùng (FR-06, FR-12)
 
@@ -61,3 +93,9 @@ Cập nhật 2026-11-08: Backend hold/đọc/hủy, expiry job và bộ integrat
 - Đã làm mới giao diện trang hồ sơ theo mockup, giữ nguyên thao tác sửa hồ sơ/đổi mật khẩu, trạng thái, API và header chung.
 - Ẩn các khối mockup không có dữ liệu/chức năng API; kiểm thử frontend 34/34 file đạt.
 - Kiểm tra trình duyệt với API giả: responsive desktop/mobile, không tràn ngang, focus bàn phím rõ. Xác nhận với API thật: **Chờ người dùng xác nhận**.
+
+## Cập nhật Admin người dùng và ánh xạ hồ sơ
+
+- Admin đọc giới tính/trình độ từ `users.gender`/`users.skill_level`, hiển thị nhãn tiếng Việt dùng chung với hồ sơ; Excel xuất cùng nhãn. Mã tài khoản, SĐT và email hiển thị riêng.
+- Đăng ký cho phép chưa cung cấp giới tính/trình độ; giá trị chưa có vẫn là `NULL`/“Chưa cập nhật”.
+- Test tự động: frontend 390/390, backend `sportbooking_test` 220/220. Chưa kiểm tra thủ công local/Render.

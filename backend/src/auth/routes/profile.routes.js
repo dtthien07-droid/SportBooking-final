@@ -14,6 +14,24 @@ function createProfileRouter({ profileService, requireAuth }) {
     response.json({ user });
   });
 
+  router.post(
+    '/me/avatar',
+    requireAuth,
+    express.raw({ type: () => true, limit: '5mb' }),
+    async (request, response) => {
+      const user = await profileService.uploadAvatar(request.auth.user.id, {
+        contentType: request.get('content-type'),
+        bytes: request.body
+      });
+      response.json({ user });
+    }
+  );
+
+  router.delete('/me/avatar', requireAuth, async (request, response) => {
+    const user = await profileService.deleteAvatar(request.auth.user.id);
+    response.json({ user });
+  });
+
   router.patch('/me/password', requireAuth, async (request, response) => {
     await profileService.changePassword(request.auth.user.id, request.body);
     response.status(204).end();

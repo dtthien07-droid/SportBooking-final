@@ -23,9 +23,15 @@
     SLOT_OUTSIDE_OPENING_HOURS: 'Khung giờ nằm ngoài giờ hoạt động của cơ sở.',
     ADMIN_SELF_LOCK: 'Không thể khóa tài khoản Admin đang đăng nhập.',
     INVALID_LOCK_REASON: 'Lý do khóa không được vượt quá 300 ký tự.',
+    IMAGE_STORAGE_NOT_CONFIGURED: 'Lưu trữ ảnh online chưa được cấu hình. Hãy thiết lập Cloudinary trong biến môi trường.',
+    IMAGE_TOO_LARGE: 'Mỗi ảnh không được vượt quá 5 MB.',
+    INVALID_IMAGE: 'Tệp ảnh không hợp lệ. Chỉ nhận JPG, PNG hoặc WEBP đúng định dạng.',
+    IMAGE_UPLOAD_FAILED: 'Không thể lưu ảnh. Vui lòng thử lại.',
+    GEOCODING_UNAVAILABLE: 'Dịch vụ tìm tọa độ tạm thời không khả dụng.',
     USER_NOT_FOUND: 'Không tìm thấy người dùng.',
     USER_STATUS_CONFLICT: 'Trạng thái tài khoản đã thay đổi. Vui lòng tải lại.',
     FACILITY_NOT_FOUND: 'Không tìm thấy cơ sở.',
+    FACILITY_NAME_ADDRESS_CONFLICT: 'Tên cơ sở đã tồn tại tại địa chỉ này.',
     COURT_NOT_FOUND: 'Không tìm thấy sân.',
     COURT_NAME_CONFLICT: 'Tên sân đã tồn tại trong cơ sở này.',
     COURT_HAS_BOOKING_HISTORY: 'Sân đã có lịch sử đặt sân nên không thể xóa. Hãy tạm khóa sân thay vì xóa.',
@@ -40,6 +46,7 @@
     INVALID_CANCELLATION_REASON: 'Lý do cần từ 3 đến 500 ký tự.',
     INVALID_DATE: 'Ngày không hợp lệ.',
     INVALID_DATE_RANGE: 'Khoảng ngày không hợp lệ.',
+    PRICE_HISTORY_NOT_FOUND: 'Không tìm thấy lịch sử đổi giá.',
     INVALID_MONTH: 'Tháng không hợp lệ.',
     EXPORT_TOO_MANY_ROWS: 'Quá nhiều dòng, hãy lọc thu hẹp.'
   });
@@ -250,6 +257,50 @@
     return requestJson(`/api/v1/admin/facilities/${encodeURIComponent(id)}`);
   }
 
+  function geocodeFacilityAddress(address) {
+    const params = new URLSearchParams({ address });
+    return requestJson(`/api/v1/admin/facilities/geocode?${params.toString()}`);
+  }
+
+  function uploadFacilityImage(file, onProgress = () => {}) {
+    return new Promise((resolve, reject) => {
+      const request = new XMLHttpRequest();
+      request.open('POST', '/api/v1/admin/facility-images/upload');
+      request.withCredentials = true;
+      request.setRequestHeader('Content-Type', file.type);
+      request.upload.addEventListener('progress', (event) => {
+        if (event.lengthComputable) onProgress(Math.round((event.loaded / event.total) * 100));
+      });
+      request.addEventListener('error', () => {
+        reject(new Error('Không thể kết nối tới máy chủ để tải ảnh.'));
+      });
+      request.addEventListener('load', () => {
+        let result;
+        try {
+          result = JSON.parse(request.responseText);
+        } catch {
+          reject(new Error('Máy chủ trả về dữ liệu tải ảnh không hợp lệ.'));
+          return;
+        }
+        if (request.status < 200 || request.status >= 300) {
+          const error = new Error(getErrorMessage(result?.error));
+          error.status = request.status;
+          error.code = result?.error?.code;
+          error.details = result?.error?.details || {};
+          error.field = error.details.field;
+          reject(error);
+          return;
+        }
+        if (typeof result.url !== 'string') {
+          reject(new Error('Máy chủ không trả về địa chỉ ảnh.'));
+          return;
+        }
+        resolve(result);
+      });
+      request.send(file);
+    });
+  }
+
   function createAdminFacility(values) {
     return requestJson('/api/v1/admin/facilities', {
       method: 'POST',
@@ -317,6 +368,17 @@
     );
   }
 
+  function getAdminPriceHistory(filters = {}) {
+    const params = new URLSearchParams({
+      page: String(filters.page ?? 1),
+      page_size: String(filters.page_size ?? 20)
+    });
+    for (const key of ['facility_id', 'court_id', 'from', 'to']) {
+      if (filters[key]) params.set(key, String(filters[key]));
+    }
+    return requestJson(`/api/v1/admin/price-history?${params.toString()}`);
+  }
+
   function generateAdminTimeSlots(courtId, fromDate, toDate) {
     return requestJson(`/api/v1/admin/courts/${encodeURIComponent(courtId)}/generate-slots`, {
       method: 'POST',
@@ -373,8 +435,10 @@
     getBookingDetail,
     getDashboard,
     getAdminFacility,
+    geocodeFacilityAddress,
     getAdminTimeSlots,
     getAdminTimeSlotSummary,
+    getAdminPriceHistory,
     getFacilities,
     getMe,
     getUsers,
@@ -385,6 +449,7 @@
     generateAdminTimeSlots,
     updateAdminCourt,
     updateAdminCourtPrices,
-    updateAdminFacility
+    updateAdminFacility,
+    uploadFacilityImage
   };
 }));

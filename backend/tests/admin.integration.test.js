@@ -455,6 +455,7 @@ test('admin APIs enforce roles, cancel incidents transactionally, and report das
         name: `Managed facility ${suffix}`,
         address: 'Địa chỉ kiểm thử',
         district: 'Quận kiểm thử',
+        hotline: '+84 912 345 678',
         opening_time: '06:00',
         closing_time: '24:00',
         amenities: ['Chỗ để xe'],
@@ -552,6 +553,7 @@ test('admin APIs enforce roles, cancel incidents transactionally, and report das
         name: facilityName,
         address: 'Địa chỉ kiểm thử',
         district: 'Quận kiểm thử',
+        hotline: '+84 912 345 678',
         opening_time: '06:00',
         closing_time: '19:00',
         amenities: [],
@@ -652,6 +654,7 @@ test('admin APIs enforce roles, cancel incidents transactionally, and report das
       const base = {
         address: 'Địa chỉ kiểm thử',
         district: 'Quận kiểm thử',
+        hotline: '+84 912 345 678',
         amenities: [],
         is_active: true,
         courts: [{
@@ -712,6 +715,7 @@ test('admin APIs enforce roles, cancel incidents transactionally, and report das
         name: `Missing court ${suffix}`,
         address: 'Địa chỉ kiểm thử',
         district: 'Quận kiểm thử',
+        hotline: '+84 912 345 678',
         opening_time: '06:00',
         closing_time: '19:00',
         amenities: [],
@@ -729,6 +733,7 @@ test('admin APIs enforce roles, cancel incidents transactionally, and report das
           name: `Toggle position ${index} ${suffix}`,
           address: 'Địa chỉ kiểm thử',
           district: 'Quận kiểm thử',
+          hotline: '+84 912 345 678',
           opening_time: '06:00',
           closing_time: '22:00',
           amenities: [],
@@ -813,6 +818,7 @@ test('admin APIs enforce roles, cancel incidents transactionally, and report das
         name: `No cascade facility ${suffix}`,
         address: 'Địa chỉ kiểm thử',
         district: 'Quận kiểm thử',
+        hotline: '+84 912 345 678',
         opening_time: '06:00',
         closing_time: '19:00',
         amenities: [],
@@ -904,6 +910,7 @@ test('admin APIs enforce roles, cancel incidents transactionally, and report das
         name: `Hours facility ${suffix}`,
         address: 'Địa chỉ kiểm thử',
         district: 'Quận kiểm thử',
+        hotline: '+84 912 345 678',
         opening_time: '08:00',
         closing_time: '20:00',
         amenities: [],
@@ -1323,6 +1330,96 @@ test('admin APIs enforce roles, cancel incidents transactionally, and report das
       assert.equal(priceUpdate.status, 200);
       const priceResult = await priceUpdate.json();
       assert.equal(priceResult.affected_slots, Number(priceAffectedRows[0].total));
+      assert.equal(priceResult.price_history_entries, 2);
+      const historyResponse = await requestJson(
+        baseUrl,
+        `/api/v1/admin/price-history?facility_id=${managedFacilityId}&court_id=${generatedCourtId}&from=${localDateString()}&to=${localDateString()}&page=1&page_size=1`,
+        'GET',
+        undefined,
+        admin.cookie
+      );
+      assert.equal(historyResponse.status, 200);
+      const historyResult = await historyResponse.json();
+      assert.equal(historyResult.pagination.total, 3);
+      assert.equal(historyResult.pagination.total_pages, 3);
+      assert.equal(historyResult.history.length, 1);
+      assert.equal(historyResult.history[0].price_type, 'PEAK');
+      assert.equal(historyResult.history[0].old_price, '120000');
+      assert.equal(historyResult.history[0].new_price, '150000');
+      assert.equal(historyResult.history[0].facility_id, managedFacilityId);
+      assert.equal(historyResult.history[0].court_name.startsWith('Generated court '), true);
+      assert.equal((await requestJson(
+        baseUrl, '/api/v1/admin/price-history', 'GET', undefined
+      )).status, 401);
+      assert.equal((await requestJson(
+        baseUrl, '/api/v1/admin/price-history', 'GET', undefined, owner.cookie
+      )).status, 403);
+      assert.equal((await requestJson(
+        baseUrl,
+        `/api/v1/admin/price-history?from=${localDateString()}&to=${dateOffset(localDateString(), -1)}`,
+        'GET',
+        undefined,
+        admin.cookie
+      )).status, 400);
+
+      const latestCourtResponse = await requestJson(
+        baseUrl, `/api/v1/admin/facilities/${managedFacilityId}`, 'GET', undefined, admin.cookie
+      );
+      let latestCourt = (await latestCourtResponse.json()).courts
+        .find((court) => court.id === generatedCourtId);
+      const unchangedPriceUpdate = await requestJson(
+        baseUrl, `/api/v1/admin/courts/${generatedCourtId}/prices`, 'PATCH',
+        {
+          price_normal: 110000,
+          price_peak: 150000,
+          expected_updated_at: latestCourt.updated_at
+        }, admin.cookie
+      );
+      assert.equal(unchangedPriceUpdate.status, 200);
+      assert.equal((await unchangedPriceUpdate.json()).price_history_entries, 0);
+      const courtAfterNoOpResponse = await requestJson(
+        baseUrl, `/api/v1/admin/facilities/${managedFacilityId}`, 'GET', undefined, admin.cookie
+      );
+      latestCourt = (await courtAfterNoOpResponse.json()).courts
+        .find((court) => court.id === generatedCourtId);
+
+      const rollbackTrigger = `fail_price_history_${crypto.randomBytes(6).toString('hex')}`;
+      triggerNames.push(rollbackTrigger);
+      await pool.query(
+        `CREATE TRIGGER ${rollbackTrigger} BEFORE INSERT ON price_history
+         FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'price history rollback test'`
+      );
+      const failedHistoryWrite = await requestJson(
+        baseUrl, `/api/v1/admin/courts/${generatedCourtId}/prices`, 'PATCH',
+        {
+          price_normal: 115000,
+          expected_updated_at: latestCourt.updated_at
+        }, admin.cookie
+      );
+      assert.equal(failedHistoryWrite.status, 500);
+      await pool.query(`DROP TRIGGER IF EXISTS ${rollbackTrigger}`);
+      triggerNames.splice(triggerNames.indexOf(rollbackTrigger), 1);
+      const afterHistoryRollback = await pool.execute(
+        `SELECT c.price_normal, c.price_peak,
+                (SELECT COUNT(*) FROM price_history WHERE court_id = ?) AS history_count
+         FROM courts AS c WHERE c.id = ?`,
+        [generatedCourtId, generatedCourtId]
+      );
+      assert.equal(String(afterHistoryRollback[0][0].price_normal), '110000');
+      assert.equal(String(afterHistoryRollback[0][0].price_peak), '150000');
+      assert.equal(Number(afterHistoryRollback[0][0].history_count), 3);
+      const snapshotRows = await pool.execute(
+        `SELECT bs.price_at_booking, b.total_amount
+         FROM booking_slots AS bs
+         INNER JOIN bookings AS b ON b.id = bs.booking_id
+         WHERE b.id IN (?, ?) ORDER BY b.id ASC`,
+        [heldSlot.bookingId, bookedSlot.bookingId]
+      );
+      assert.deepEqual(snapshotRows[0].map((row) => [
+        String(row.price_at_booking),
+        String(row.total_amount)
+      ]), [['120000', '120000'], ['120000', '120000']]);
+
       await pool.execute(
         `UPDATE bookings
          SET lock_expires_at = DATE_SUB(UTC_TIMESTAMP(3), INTERVAL 1 MINUTE)
@@ -1446,7 +1543,8 @@ test('admin APIs enforce roles, cancel incidents transactionally, and report das
         [admin.id, 'court', generatedCourtId]
       );
       assert.deepEqual(auditRows.map((row) => row.action),
-        ['COURT_CREATE', 'SLOTS_GENERATE', 'SLOTS_GENERATE', 'COURT_PRICES_UPDATE', 'COURT_PRICES_UPDATE']);
+        ['COURT_CREATE', 'SLOTS_GENERATE', 'SLOTS_GENERATE', 'COURT_PRICES_UPDATE',
+          'COURT_PRICES_UPDATE', 'COURT_PRICES_UPDATE']);
       const temporaryBookingIds = [heldSlot.bookingId, bookedSlot.bookingId];
       const placeholders = temporaryBookingIds.map(() => '?').join(', ');
       await pool.execute(
@@ -1469,6 +1567,15 @@ test('admin APIs enforce roles, cancel incidents transactionally, and report das
     });
 
     await t.test('user list excludes sensitive fields and account locking revokes sessions transactionally', async () => {
+      const profileUpdate = await requestJson(
+        baseUrl,
+        '/api/v1/users/me',
+        'PATCH',
+        { gender: 'FEMALE', skillLevel: 'INTERMEDIATE' },
+        lockTarget.cookie
+      );
+      assert.equal(profileUpdate.status, 200);
+
       const listResponse = await requestJson(
         baseUrl,
         '/api/v1/admin/users?q=Lock%20Target&page=1&page_size=5',
@@ -1481,7 +1588,23 @@ test('admin APIs enforce roles, cancel incidents transactionally, and report das
       const listResult = await listResponse.json();
       assert.equal(listResult.users.length, 1);
       assert.equal(listResult.users[0].id, lockTarget.id);
+      assert.equal(listResult.users[0].gender, 'FEMALE');
+      assert.equal(listResult.users[0].skill_level, 'INTERMEDIATE');
+      assert.equal(listResult.users[0].gender_label, 'Nữ');
+      assert.equal(listResult.users[0].skill_level_label, 'Trung bình');
       assert.equal(listResult.users[0].stats.total_bookings, 0);
+      const emptyProfileResponse = await requestJson(
+        baseUrl,
+        `/api/v1/admin/users?q=${encodeURIComponent(ordinaryUser.fullName)}&page=1&page_size=5`,
+        'GET',
+        undefined,
+        admin.cookie
+      );
+      const emptyProfileUser = (await emptyProfileResponse.json()).users[0];
+      assert.equal(emptyProfileUser.gender, null);
+      assert.equal(emptyProfileUser.skill_level, null);
+      assert.equal(emptyProfileUser.gender_label, 'Chưa cập nhật');
+      assert.equal(emptyProfileUser.skill_level_label, 'Chưa cập nhật');
       assert.ok(listResult.summary.total_users >= listResult.pagination.total);
       assert.equal(
         listResult.summary.active_users + listResult.summary.locked_users,
@@ -1986,8 +2109,12 @@ test('admin APIs enforce roles, cancel incidents transactionally, and report das
         assert.equal(usersSheet.rowCount, 2);
         assert.equal(usersSheet.getCell('B2').value, "'=2+2");
         assert.equal(usersSheet.getCell('C2').value, lockTarget.email);
-        assert.equal(usersSheet.getCell('E2').value, 'Bị khóa');
-        assert.match(usersSheet.getCell('F2').value, /^\d{2}\/\d{2}\/\d{4}$/);
+        assert.deepEqual(
+          [usersSheet.getCell('E2').value, usersSheet.getCell('F2').value],
+          ['Nữ', 'Trung bình']
+        );
+        assert.equal(usersSheet.getCell('G2').value, 'Bị khóa');
+        assert.match(usersSheet.getCell('H2').value, /^\d{2}\/\d{2}\/\d{4}$/);
         assert.equal(usersWorkbook.getWorksheet('Tóm tắt').rowCount, 5);
 
         const facilityWorkbook = await readExport(paths[2], 'co-so-san');

@@ -132,6 +132,11 @@ function createHarness({
   let openedRequestOptions = null;
   const window = {
     SportBookingConfig: { matchmakingEnabled },
+    SportBookingAvatar: {
+      createAvatar() {
+        return new FakeNode();
+      }
+    },
     SportBookingMatchmakingFormat: MatchFormat,
     SportBookingMatchmakingViewModel: MatchViewModel,
     location: { search, pathname: '/phong-cho.html' },
@@ -681,8 +686,13 @@ test('history tab follows the URL and renders owned and joined request groups', 
     status: '', page: 1, page_size: 10
   });
 
-  const historyText = page.ids.get('ownedHistoryList').children[0].children
-    .map((node) => node.textContent).join(' ');
+  const historyTextParts = [];
+  function collectHistoryText(node) {
+    historyTextParts.push(node.textContent);
+    node.children.forEach(collectHistoryText);
+  }
+  collectHistoryText(page.ids.get('ownedHistoryList').children[0]);
+  const historyText = historyTextParts.join(' ');
   assert.match(historyText, /Đã ghép/);
   assert.match(historyText, /Cầu lông/);
   assert.match(historyText, /SPB-MATCH-18/);

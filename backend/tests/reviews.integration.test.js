@@ -6,6 +6,7 @@ const test = require('node:test');
 const { hashPassword } = require('../src/auth/password.helper');
 const { closePool, getPool, validateDatabaseConfig } = require('../src/config/database');
 const { createApp } = require('../src/app');
+const { createFacilityImageStorage } = require('../src/admin/facility-image-storage');
 
 if (process.env.APP_ENV !== 'test'
     || process.env.DB_NAME !== 'sportbooking_test'
@@ -47,6 +48,17 @@ async function requestJson(baseUrl, route, { method = 'GET', body, cookie } = {}
   };
 }
 
+async function requestImage(baseUrl, route, { method = 'POST', contentType, bytes, cookie } = {}) {
+  const headers = { 'content-type': contentType };
+  if (cookie) headers.cookie = cookie;
+  const response = await fetch(`${baseUrl}${route}`, { method, headers, body: bytes });
+  const text = await response.text();
+  return {
+    response,
+    data: text ? JSON.parse(text) : null
+  };
+}
+
 function placeholders(values) {
   return values.map(() => '?').join(', ');
 }
@@ -65,8 +77,12 @@ test('review HTTP integration uses only fixtures in sportbooking_test', { timeou
     facilityId: null,
     courtIds: [],
     bookingIds: [],
-    timeSlotIds: []
+    timeSlotIds: [],
+    reviewImageUrls: []
   };
+  const imageStorage = createFacilityImageStorage({
+    env: { ...process.env, UPLOAD_STORAGE: 'local' }
+  });
   let server;
   let adminUserId;
   const reviewByBooking = new Map();
@@ -130,6 +146,9 @@ test('review HTTP integration uses only fixtures in sportbooking_test', { timeou
       }
     };
 
+    for (const url of created.reviewImageUrls) {
+      await safely(() => imageStorage.deleteByUrl(url));
+    }
     if (created.bookingIds.length > 0) {
       const bookingMarks = placeholders(created.bookingIds);
       const [reviewRows] = await pool.execute(
@@ -230,7 +249,10 @@ test('review HTTP integration uses only fixtures in sportbooking_test', { timeou
     const pendingBooking = await addBooking(ownerId, 'CONFIRMED', 'PENDING');
     const otherOwnerBooking = await addBooking(otherId, 'COMPLETED', 'OTHER');
 
-    const app = createApp({ pool, env: process.env });
+    const app = createApp({
+      pool,
+      env: { ...process.env, UPLOAD_STORAGE: 'local' }
+    });
     server = app.listen(0, '127.0.0.1');
     await new Promise((resolve, reject) => {
       server.once('listening', resolve);
@@ -357,6 +379,7 @@ test('review HTTP integration uses only fixtures in sportbooking_test', { timeou
         assert.equal(result.data.rating, rating);
         assert.equal(result.data.court_id, String(created.courtIds[0]));
         assert.equal(result.data.comment, `review-${index}`);
+        assert.deepEqual(result.data.images, []);
         reviewByBooking.set(String(validBookings[index]), result.data.id);
         ratingByReview.set(result.data.id, rating);
       }
@@ -373,6 +396,119 @@ test('review HTTP integration uses only fixtures in sportbooking_test', { timeou
       assert.equal(String(storedRows[0].court_id), String(created.courtIds[0]));
       assert.equal(storedRows[0].comment, 'review-0');
       assert.equal(Number(storedRows[0].slot_count), 2);
+    });
+
+    await t.test('review images validate bytes, enforce owner and cap, and can be removed', async () => {
+      const reviewId = reviewByBooking.get(String(validBookings[0]));
+      const imagePath = `/api/v1/reviews/${reviewId}/images`;
+      const png = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0]);
+      const anonymousReview = await requestJson(
+        baseUrl,
+        `/api/v1/bookings/${validBookings[0]}/reviews`,
+        {
+          method: 'PUT',
+          body: { rating: 5, is_anonymous: true },
+          cookie: ownerCookie
+        }
+      );
+      assert.equal(anonymousReview.response.status, 200);
+      assert.equal(anonymousReview.data.is_anonymous, true);
+
+      const wrongOwner = await requestImage(baseUrl, imagePath, {
+        contentType: 'image/png',
+        bytes: png,
+        cookie: otherCookie
+      });
+      assert.equal(wrongOwner.response.status, 403);
+
+      const invalidSignature = await requestImage(baseUrl, imagePath, {
+        contentType: 'image/png',
+        bytes: Buffer.from('not an image'),
+        cookie: ownerCookie
+      });
+      assert.equal(invalidSignature.response.status, 400);
+      assert.equal(invalidSignature.data.error.code, 'INVALID_IMAGE');
+
+      const invalidMime = await requestImage(baseUrl, imagePath, {
+        contentType: 'application/octet-stream',
+        bytes: png,
+        cookie: ownerCookie
+      });
+      assert.equal(invalidMime.response.status, 400);
+      assert.equal(invalidMime.data.error.code, 'INVALID_IMAGE');
+
+      const oversized = await requestImage(baseUrl, imagePath, {
+        contentType: 'image/png',
+        bytes: Buffer.concat([png, Buffer.alloc((5 * 1024 * 1024) + 1)]),
+        cookie: ownerCookie
+      });
+      assert.equal(oversized.response.status, 413);
+      assert.equal(oversized.data.error.code, 'IMAGE_TOO_LARGE');
+
+      const accepted = [];
+      for (let index = 0; index < 3; index += 1) {
+        const uploaded = await requestImage(baseUrl, imagePath, {
+          contentType: 'image/png',
+          bytes: png,
+          cookie: ownerCookie
+        });
+        assert.equal(uploaded.response.status, 201);
+        assert.equal(uploaded.data.image_order, index + 1);
+        created.reviewImageUrls.push(uploaded.data.url);
+        accepted.push(uploaded.data);
+      }
+
+      const tooMany = await requestImage(baseUrl, imagePath, {
+        contentType: 'image/png',
+        bytes: png,
+        cookie: ownerCookie
+      });
+      assert.equal(tooMany.response.status, 409);
+      assert.equal(tooMany.data.error.code, 'REVIEW_IMAGE_LIMIT');
+
+      const forbiddenDelete = await requestJson(
+        baseUrl,
+        `${imagePath}/${accepted[0].id}`,
+        { method: 'DELETE', cookie: otherCookie }
+      );
+      assert.equal(forbiddenDelete.response.status, 403);
+
+      const deleted = await requestJson(
+        baseUrl,
+        `${imagePath}/${accepted[0].id}`,
+        { method: 'DELETE', cookie: ownerCookie }
+      );
+      assert.equal(deleted.response.status, 200);
+      created.reviewImageUrls = created.reviewImageUrls.filter((url) => url !== accepted[0].url);
+
+      const replacement = await requestImage(baseUrl, imagePath, {
+        contentType: 'image/png',
+        bytes: png,
+        cookie: ownerCookie
+      });
+      assert.equal(replacement.response.status, 201);
+      assert.equal(replacement.data.image_order, 3);
+      created.reviewImageUrls.push(replacement.data.url);
+
+      const ownReview = await requestJson(
+        baseUrl,
+        `/api/v1/bookings/${validBookings[0]}/reviews`,
+        { cookie: ownerCookie }
+      );
+      assert.equal(ownReview.response.status, 200);
+      assert.equal(ownReview.data.review.images.length, 3);
+
+      const publicList = await requestJson(
+        baseUrl,
+        `/api/v1/courts/${created.courtIds[0]}/reviews?limit=50`
+      );
+      const publicReview = publicList.data.reviews.find((review) => review.id === reviewId);
+      assert.equal(publicReview.reviewer_name, 'Người chơi ẩn danh');
+      assert.equal(publicReview.reviewer_avatar_url, null);
+      assert.equal(publicReview.images.length, 3);
+      assert.ok(publicReview.images.every((image) => (
+        !image.url.includes(emails.owner) && !image.url.includes('Review Integration Owner')
+      )));
     });
 
     await t.test('duplicate and concurrent submissions create at most one review', async () => {
@@ -506,6 +642,7 @@ test('review HTTP integration uses only fixtures in sportbooking_test', { timeou
       }
 
       const hiddenReviewId = reviewByBooking.get(String(validBookings[0]));
+      assert.equal(allPublic.some((review) => review.id === hiddenReviewId), false);
       const expectedRatings = [...ratingByReview.entries()]
         .filter(([id]) => id !== hiddenReviewId)
         .map(([, rating]) => rating);
@@ -530,6 +667,10 @@ test('review HTTP integration uses only fixtures in sportbooking_test', { timeou
       assert.equal(adminHidden.response.status, 200);
       assert.equal(adminHidden.data.pagination.total, 1);
       assert.equal(adminHidden.data.reviews[0].status, 'HIDDEN');
+      assert.equal(adminHidden.data.reviews[0].images.length, 3);
+      assert.ok(adminHidden.data.reviews[0].images.every((image) => (
+        image.url.startsWith('/uploads/reviews/review-')
+      )));
     });
   } finally {
     try {

@@ -40,6 +40,7 @@
     imageFallback: document.getElementById('mainImageFallback'),
     imageFallbackIcon: document.getElementById('mainImageFallbackIcon'),
     galleryUnavailable: document.getElementById('galleryUnavailable'),
+    imageThumbnails: document.getElementById('facilityImageThumbnails'),
     address: document.getElementById('facilityAddress'),
     hours: document.getElementById('facilityHours'),
     hotline: document.getElementById('facilityHotline'),
@@ -299,7 +300,15 @@
   }
 
   function renderFacilityImage(facility, court) {
+    const galleryImages = Array.isArray(facility.images)
+      ? [...facility.images]
+        .sort((left, right) => Number(Boolean(right.is_cover)) - Number(Boolean(left.is_cover))
+          || Number(left.sort_order || 0) - Number(right.sort_order || 0))
+        .map((image) => safeImageUrl(image?.url))
+        .filter(Boolean)
+      : [];
     const imageUrl = safeImageUrl(facility.image_url);
+    const images = galleryImages.filter((url) => url !== imageUrl);
     const sport = String(court.sport_type || '').toUpperCase();
     const defaultImage = {
       BADMINTON: '/assets/images/court-default-badminton.svg',
@@ -311,7 +320,34 @@
       sport === 'FOOTBALL_MINI' ? 'sports_soccer' : 'sports'
     );
     elements.imageFallback.setAttribute('aria-label', `Ảnh mặc định theo môn ${court.sport_name || ''}`);
-    elements.galleryUnavailable.hidden = false;
+    const thumbnails = images.slice(1).map((url, index) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'h-full min-h-0 overflow-hidden rounded-xl focus:outline-none focus:ring-2 focus:ring-primary';
+      button.setAttribute('aria-label', `Xem ảnh cơ sở ${index + 2}`);
+      const thumbnail = document.createElement('img');
+      thumbnail.src = url;
+      thumbnail.alt = `${facility.name || 'Cơ sở'} · ảnh ${index + 2}`;
+      thumbnail.className = 'h-full w-full object-cover';
+      thumbnail.addEventListener('error', () => {
+        button.replaceChildren(
+          window.SportBookingIcons.createIcon('stadium', 'text-primary')
+        );
+      }, { once: true });
+      button.append(thumbnail);
+      button.addEventListener('click', () => {
+        elements.image.src = url;
+        elements.image.alt = thumbnail.alt;
+        elements.image.hidden = false;
+        elements.imageFallback.classList.add('hidden');
+        elements.imageFallback.classList.remove('flex');
+      });
+      return button;
+    });
+    elements.imageThumbnails.replaceChildren(...thumbnails);
+    elements.imageThumbnails.classList.toggle('hidden', thumbnails.length === 0);
+    elements.imageThumbnails.classList.toggle('grid', thumbnails.length > 0);
+    elements.galleryUnavailable.hidden = thumbnails.length > 0;
     elements.image.onerror = () => {
       if (defaultImage && elements.image.dataset.fallbackApplied !== 'true') {
         elements.image.dataset.fallbackApplied = 'true';
@@ -391,7 +427,14 @@
           || review.rating < 1
           || review.rating > 5
           || (review.reviewer_name !== null && typeof review.reviewer_name !== 'string')
+          || typeof review.is_anonymous !== 'boolean'
+          || (review.reviewer_avatar_url !== null
+            && typeof review.reviewer_avatar_url !== 'string')
           || (review.comment !== null && typeof review.comment !== 'string')
+          || !Array.isArray(review.images)
+          || review.images.some((image) => (
+            !image || typeof image.url !== 'string' || !image.url.trim()
+          ))
         ))) {
       throw new TypeError('Dữ liệu danh sách đánh giá từ API không hợp lệ.');
     }
@@ -457,9 +500,19 @@
         data.reviews.forEach((review) => {
           const card = document.createElement('article');
           card.className = 'review-review-card rounded-xl border p-space-md';
+          const identity = document.createElement('div');
+          identity.className = 'flex items-center gap-2';
+          if (!review.is_anonymous) {
+            identity.append(window.SportBookingAvatar.createAvatar(
+              review.reviewer_name || 'Người dùng',
+              review.reviewer_avatar_url,
+              'h-8 w-8 shrink-0 rounded-full bg-surface-container text-primary text-xs font-bold'
+            ));
+          }
           const name = document.createElement('p');
           name.className = 'text-sm font-bold text-on-surface';
           name.textContent = review.reviewer_name || 'Người dùng';
+          identity.append(name);
           const rating = document.createElement('p');
           rating.className = 'review-stars text-sm font-bold';
           rating.textContent = `${'★'.repeat(review.rating)}${'☆'.repeat(5 - review.rating)}`;
@@ -468,7 +521,26 @@
           comment.textContent = typeof review.comment === 'string' && review.comment.trim()
             ? review.comment
             : 'Không có nhận xét.';
-          card.append(name, rating, comment);
+          card.append(identity, rating, comment);
+          if (review.images.length > 0) {
+            const imageGrid = document.createElement('div');
+            imageGrid.className = 'mt-3 grid grid-cols-3 gap-2';
+            review.images.forEach((reviewImage, index) => {
+              const link = document.createElement('a');
+              link.href = reviewImage.url;
+              link.target = '_blank';
+              link.rel = 'noopener noreferrer';
+              link.setAttribute('aria-label', `Xem ảnh đánh giá ${index + 1} kích thước lớn`);
+              const image = document.createElement('img');
+              image.src = reviewImage.url;
+              image.alt = `Ảnh ${index + 1} người chơi chụp tại sân`;
+              image.loading = 'lazy';
+              image.className = 'aspect-square w-full rounded-lg object-cover';
+              link.append(image);
+              imageGrid.append(link);
+            });
+            card.append(imageGrid);
+          }
           elements.reviewsContainer.append(card);
         });
         elements.reviewPagination.hidden = data.pagination.totalPages <= 1;

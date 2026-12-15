@@ -88,6 +88,11 @@
       }
       const first = request.slots?.[0] || {};
       const football = first.sport_type === 'FOOTBALL_MINI';
+      window.SportBookingAvatar.renderAvatar(
+        document.getElementById('matchOpponentAvatar'),
+        request.opponent.full_name || 'Người chơi',
+        request.opponent.avatar_url
+      );
       document.getElementById('matchOpponentName').textContent =
         window.SportBookingMatchmakingFormat.shortName(request.opponent?.full_name);
       document.getElementById('matchOpponentSkill').textContent =

@@ -1,6 +1,7 @@
 'use strict';
 
 const passwordHelper = require('./password.helper');
+const { formatGender, formatSkillLevel } = require('./profile-labels');
 const { createEmailDomainValidator } = require('./email-domain.validator');
 
 const TERMS_TEXT = 'Tôi đồng ý sử dụng SportBooking đúng mục đích đặt sân, cung cấp thông tin chính xác, và tuân thủ nội quy, chính sách hủy của từng cơ sở.';
@@ -69,8 +70,11 @@ function toPublicUser(user) {
     email: user.email,
     phone: user.phone,
     gender: user.gender,
+    genderLabel: formatGender(user.gender),
     skillLevel: user.skill_level,
+    skillLevelLabel: formatSkillLevel(user.skill_level),
     favoriteSport: user.favorite_sport || null,
+    avatarUrl: user.avatar_url || null,
     role: user.role
   };
 }

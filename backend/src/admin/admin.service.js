@@ -6,6 +6,7 @@ const {
   createUsersExport
 } = require('./bookings-export');
 const createAdminRepository = require('./admin.repository');
+const { formatGender, formatSkillLevel } = require('../auth/profile-labels');
 
 const BOOKING_STATUSES = new Set([
   'PENDING',
@@ -248,6 +249,11 @@ function createAdminService({
             full_name: user.full_name,
             email: user.email,
             phone: user.phone,
+            avatar_url: user.avatar_url || null,
+            gender: user.gender,
+            skill_level: user.skill_level,
+            gender_label: formatGender(user.gender),
+            skill_level_label: formatSkillLevel(user.skill_level),
             role: user.role,
             account_status: user.account_status,
             created_at: toIsoUtc(user.created_at),
@@ -414,7 +420,8 @@ function createAdminService({
             user_id: String(booking.owner_id),
             full_name: booking.owner_full_name,
             email: booking.owner_email,
-            phone: booking.owner_phone
+            phone: booking.owner_phone,
+            avatar_url: booking.owner_avatar_url || null
           },
           slots: slotsByBookingId.get(String(booking.id))
         })),
@@ -504,7 +511,8 @@ function createAdminService({
             user_id: String(booking.owner_id),
             full_name: booking.owner_full_name,
             email: booking.owner_email,
-            phone: booking.owner_phone
+            phone: booking.owner_phone,
+            avatar_url: booking.owner_avatar_url || null
           },
           slots: slots.map((slot) => ({
             time_slot_id: String(slot.time_slot_id),

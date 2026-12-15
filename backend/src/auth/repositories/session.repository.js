@@ -20,6 +20,7 @@ function createSessionRepository(pool) {
       const [rows] = await pool.execute(
         `SELECT s.id AS session_id, s.user_id, s.expires_at, s.revoked_at,
                 u.full_name, u.email, u.phone, u.gender, u.skill_level, u.favorite_sport,
+                u.avatar_url,
                 u.role, u.account_status
          FROM user_sessions AS s
          INNER JOIN users AS u ON u.id = s.user_id

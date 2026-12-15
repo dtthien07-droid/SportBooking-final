@@ -9,6 +9,7 @@ function createUserRepository(pool) {
     async findByEmail(email) {
       const [rows] = await pool.execute(
         `SELECT id, full_name, email, password_hash, phone, gender, skill_level, favorite_sport,
+                avatar_url,
                 role, account_status, failed_login_count, login_locked_until,
                 terms_accepted_at, created_at, updated_at
          FROM users
@@ -33,6 +34,7 @@ function createUserRepository(pool) {
     async findById(id) {
       const [rows] = await pool.execute(
         `SELECT id, full_name, email, password_hash, phone, gender, skill_level, favorite_sport,
+                avatar_url,
                 role, account_status, failed_login_count, login_locked_until,
                 terms_accepted_at, created_at, updated_at
          FROM users
@@ -128,6 +130,17 @@ function createUserRepository(pool) {
              updated_at = UTC_TIMESTAMP(3)
          WHERE id = ?`,
         [passwordHash, id]
+      );
+      return result.affectedRows;
+    },
+
+    async updateAvatarUrl(id, avatarUrl) {
+      const [result] = await pool.execute(
+        `UPDATE users
+         SET avatar_url = ?,
+             updated_at = UTC_TIMESTAMP(3)
+         WHERE id = ?`,
+        [avatarUrl, id]
       );
       return result.affectedRows;
     }

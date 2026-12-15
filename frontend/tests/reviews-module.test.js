@@ -18,6 +18,12 @@ test('detail page has real review states and no initial-rating text', () => {
   assert.doesNotMatch(script, /court\.rating|initial_rating/);
   assert.match(script, /reviewsApi\.getSummary\(courtId\)/);
   assert.match(script, /reviewsApi\.listPublic\(courtId, page, limit\)/);
+  assert.match(script, /review\.images/);
+  assert.match(script, /reviewImage\.url/);
+  assert.match(script, /object-cover/);
+  assert.match(script, /review\.reviewer_avatar_url/);
+  assert.match(script, /if \(!review\.is_anonymous\)/);
+  assert.match(script, /SportBookingAvatar\.createAvatar/);
   assert.match(script, /SportBookingFormat\.formatFacilityRating\(rating\)/);
   assert.doesNotMatch(html, /id="gameModeContainer"|id="gameMode"/);
   assert.doesNotMatch(html, /<span>Chia sẻ<\/span>|<span>Lưu lại<\/span>/);
@@ -31,6 +37,7 @@ test('detail page has real review states and no initial-rating text', () => {
 test('history page exposes review form and real create/update actions', () => {
   const html = fs.readFileSync(path.join(frontend, 'lich-su-dat-san.html'), 'utf8');
   const script = fs.readFileSync(path.join(frontend, 'booking', 'booking-history-page.js'), 'utf8');
+  const api = fs.readFileSync(path.join(frontend, 'reviews', 'reviews-api.js'), 'utf8');
   assert.match(html, /id="review-modal"/);
   assert.match(html, /id="review-rating"/);
   assert.match(html, /maxlength="1000"/);
@@ -38,6 +45,18 @@ test('history page exposes review form and real create/update actions', () => {
   assert.match(html, /id="review-name-anonymous"/);
   assert.match(script, /SportBookingReviewsApi\.create/);
   assert.match(script, /SportBookingReviewsApi\.update/);
+  assert.match(html, /id="review-images-input" type="file" accept="image\/\*" multiple/);
+  assert.match(html, /tối đa 3 ảnh/);
+  assert.match(html, /tránh tải ảnh có mặt người khác/);
+  assert.match(html, /id="review-images-progress"/);
+  assert.match(script, /validateImageFile/);
+  assert.match(script, /uploadPendingReviewImages/);
+  assert.match(script, /dataTransfer\?\.files/);
+  assert.match(script, /deleteImage/);
+  assert.match(api, /new XMLHttpRequest\(\)/);
+  assert.match(api, /request\.upload\.addEventListener\('progress'/);
+  assert.match(api, /function uploadImage/);
+  assert.match(api, /function deleteImage/);
   assert.match(script, /Chỉnh sửa đánh giá|Đánh giá/);
   assert.match(script, /const bookingId = String\(booking\.booking_id\);[\s\S]*?soonAction\.dataset\.bookingId = bookingId;[\s\S]*?getOwn\(bookingId\)/);
 });
@@ -77,6 +96,9 @@ test('admin reviews are a sibling view with review stats and view-only fields', 
   assert.match(facilitiesScript, /renderReviewRowsMessage\(message\)/);
   assert.match(facilitiesScript, /review\.is_anonymous \? 'Người chơi ẩn danh'/);
   assert.match(facilitiesScript, /reviewsApi\.hide/);
+  assert.match(html, /scope="col">Ảnh<\/th>/);
+  assert.match(facilitiesScript, /review\.images/);
+  assert.match(facilitiesScript, /image\.url/);
   assert.doesNotMatch(facilitiesScript, /reviewsApi\.update/);
   assert.doesNotMatch(bookingsHtml, /reviewManagement|reviewAdminRows/);
   assert.doesNotMatch(bookingsScript, /loadReviews|SportBookingReviewsApi/);

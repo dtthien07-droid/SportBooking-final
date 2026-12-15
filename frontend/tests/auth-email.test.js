@@ -15,9 +15,9 @@ test('registration normalizes email before client validation and API submission'
     phone: { value: '+84901234567' },
     password: { value: 'Strong-password-1' },
     confirmPassword: { value: 'Strong-password-1' },
-    gender: { value: 'FEMALE' },
+    gender: { value: '' },
     favorite_sport: { value: 'soccer' },
-    skill_level: { value: 'ADVANCED' },
+    skill_level: { value: '' },
     termsAccepted: { value: 'on' }
   };
   const errors = [];
@@ -105,6 +105,9 @@ test('registration normalizes email before client validation and API submission'
   await form.listeners.submit({ preventDefault() {} });
 
   assert.equal(submitted.length, 1);
-  assert.equal(JSON.parse(submitted[0].options.body).email, 'user@example.test');
+  const payload = JSON.parse(submitted[0].options.body);
+  assert.equal(payload.email, 'user@example.test');
+  assert.equal(payload.gender, null);
+  assert.equal(payload.skill_level, null);
   assert.equal(fields.email.value, 'user@example.test');
 });

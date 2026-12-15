@@ -2,6 +2,7 @@
 
 const { TIME_BANDS, selectableSlotPredicate } = require('./slot-availability');
 const { createMatchRequestSchema } = require('../matchmaking/match-request-schema');
+const { attachFacilityImages } = require('./facility-images');
 
 function escapeLike(value) {
   return value.replace(/[!%_]/g, (character) => `!${character}`);
@@ -116,6 +117,18 @@ function createFacilitiesRepository(pool, {
          LIMIT ${safeLimit} OFFSET ${safeOffset}`,
         query.parameters
       );
+      if (rows.length) {
+        const facilityIds = rows.map((row) => String(row.id));
+        const placeholders = facilityIds.map(() => '?').join(', ');
+        const [images] = await pool.execute(
+          `SELECT facility_id, image_url AS url, sort_order, is_cover
+           FROM facility_images
+           WHERE facility_id IN (${placeholders})
+           ORDER BY facility_id ASC, sort_order ASC`,
+          facilityIds
+        );
+        attachFacilityImages(rows, images);
+      }
       return {
         rows,
         total: Number(countRows[0].total)
@@ -141,6 +154,12 @@ function createFacilitiesRepository(pool, {
         return null;
       }
 
+      const [images] = await pool.execute(
+        `SELECT facility_id, image_url AS url, sort_order, is_cover
+         FROM facility_images WHERE facility_id = ? ORDER BY sort_order ASC`,
+        [id]
+      );
+      attachFacilityImages(facilityRows, images);
       const [courtRows] = await pool.execute(
         `SELECT id, name, sport_type, price_normal, price_peak,
                 survey_price_min, survey_price_max, description, is_active,

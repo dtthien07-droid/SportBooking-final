@@ -214,7 +214,9 @@ function createAdminRepository(pool) {
           .map((key) => [key, Number(summaryRows[0][key])])
       );
       const [rows] = await pool.execute(
-        `SELECT u.id, u.full_name, u.email, u.phone, u.role, u.account_status,
+        `SELECT u.id, u.full_name, u.email, u.phone, u.gender, u.skill_level,
+                u.avatar_url,
+                u.role, u.account_status,
                 u.created_at, u.updated_at,
                 COUNT(DISTINCT b.id) AS total_bookings,
                 COALESCE(SUM(CASE WHEN b.status = 'COMPLETED' THEN 1 ELSE 0 END), 0) AS completed_count,
@@ -238,7 +240,9 @@ function createAdminRepository(pool) {
            GROUP BY bs.booking_id
          ) AS first_slot ON first_slot.booking_id = b.id
          ${where}
-         GROUP BY u.id, u.full_name, u.email, u.phone, u.role, u.account_status,
+         GROUP BY u.id, u.full_name, u.email, u.phone, u.gender, u.skill_level,
+                  u.avatar_url,
+                  u.role, u.account_status,
                   u.created_at, u.updated_at
          ORDER BY u.id DESC
          LIMIT ${safeLimit} OFFSET ${safeOffset}`,
@@ -283,7 +287,8 @@ function createAdminRepository(pool) {
         ? Math.min(parsedLimit, 5000)
         : 5000;
       const [rows] = await pool.execute(
-        `SELECT u.id, u.full_name, u.email, u.phone, u.account_status, u.created_at
+        `SELECT u.id, u.full_name, u.email, u.phone, u.gender, u.skill_level,
+                u.account_status, u.created_at
          FROM users AS u
          ${where}
          ORDER BY u.id DESC
@@ -390,7 +395,8 @@ function createAdminRepository(pool) {
                 (b.lock_expires_at > UTC_TIMESTAMP(3)) AS lock_active,
                 p.status AS payment_status, p.paid_amount, p.refunded_amount,
                 u.id AS owner_id, u.full_name AS owner_full_name,
-                u.email AS owner_email, u.phone AS owner_phone
+                u.email AS owner_email, u.phone AS owner_phone,
+                u.avatar_url AS owner_avatar_url
          FROM bookings AS b
          INNER JOIN users AS u ON u.id = b.user_id
          LEFT JOIN payments AS p ON p.booking_id = b.id
@@ -438,7 +444,7 @@ function createAdminRepository(pool) {
                 b.cancelled_by, b.cancellation_reason,
                 p.paid_amount, p.refunded_amount,
                 u.full_name AS owner_full_name, u.phone AS owner_phone,
-                u.email AS owner_email
+                u.email AS owner_email, u.avatar_url AS owner_avatar_url
          FROM bookings AS b
          INNER JOIN users AS u ON u.id = b.user_id
          LEFT JOIN payments AS p ON p.booking_id = b.id
@@ -482,7 +488,8 @@ function createAdminRepository(pool) {
                 b.cancelled_by, b.cancellation_reason,
                 p.status AS payment_status, p.payment_option, p.paid_amount, p.refunded_amount,
                 u.id AS owner_id, u.full_name AS owner_full_name,
-                u.email AS owner_email, u.phone AS owner_phone
+                u.email AS owner_email, u.phone AS owner_phone,
+                u.avatar_url AS owner_avatar_url
          FROM bookings AS b
          INNER JOIN users AS u ON u.id = b.user_id
          LEFT JOIN payments AS p ON p.booking_id = b.id

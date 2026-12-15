@@ -1,6 +1,7 @@
 'use strict';
 
 const ExcelJS = require('exceljs');
+const { formatGender, formatSkillLevel } = require('../auth/profile-labels');
 
 const HEADERS = [
   'Mã đơn',
@@ -432,6 +433,8 @@ async function createUsersExport({ users, summary, now = new Date() }) {
     ['Họ tên', 'name', 30],
     ['Email', 'email', 34],
     ['SĐT', 'phone', 20],
+    ['Giới tính', 'gender', 16],
+    ['Trình độ', 'skill_level', 18],
     ['Trạng thái', 'status', 20],
     ['Ngày tham gia', 'joined', 20]
   ]);
@@ -444,6 +447,8 @@ async function createUsersExport({ users, summary, now = new Date() }) {
       escapeTextCell(user.full_name),
       escapeTextCell(user.email),
       escapeTextCell(user.phone),
+      formatGender(user.gender),
+      formatSkillLevel(user.skill_level),
       user.account_status === 'ACTIVE' ? 'Đang hoạt động' : 'Bị khóa',
       dateValue(user.created_at)
     ]);

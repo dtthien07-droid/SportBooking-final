@@ -230,7 +230,20 @@
     addCell(row, booking.booking_code || '--', `Đơn tạo ${formatDate(booking.created_at)}`);
 
     const owner = booking.owner || {};
-    addCell(row, owner.full_name || 'Chưa cập nhật', owner.email || owner.phone || '');
+    const ownerCell = document.createElement('td');
+    ownerCell.classList.add('admin-booking-owner');
+    const ownerAvatar = window.SportBookingAvatar.createAvatar(
+      owner.full_name || 'Người dùng',
+      owner.avatar_url,
+      'admin-booking-owner__avatar'
+    );
+    const ownerDetails = document.createElement('div');
+    ownerDetails.append(
+      makeElement('span', 'admin-table__primary', owner.full_name || 'Chưa cập nhật'),
+      makeElement('span', 'admin-table__secondary', owner.email || owner.phone || '')
+    );
+    ownerCell.append(ownerAvatar, ownerDetails);
+    row.append(ownerCell);
     addCell(row, facilityNames(booking));
     addCell(row, bookingSchedule(booking));
 
