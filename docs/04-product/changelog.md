@@ -1,3 +1,9 @@
+# 2026-12-15 — Gỡ nút giả In/Chia sẻ/PDF ở chi tiết đơn và vé
+
+- Gỡ các nút In đơn, Chia sẻ và Tải Hóa Đơn / Vé (PDF) khỏi trang chi tiết đơn; gỡ các nút In vé, Chia sẻ và Tải PDF khỏi trang vé điện tử. Căn lại vùng tiêu đề, giữ nguyên QR, thanh toán, hủy đơn, Live Radar và các thao tác khác.
+- Đồng bộ hai mockup chi tiết đơn/vé. Không tìm thấy endpoint backend in/PDF; không đổi backend hoặc database. Giữ nguyên các nút “Sắp có” khác và chức năng chia sẻ mời bạn.
+- Frontend tests: 395/395; backend tests: 229/229; `git diff --check` sạch. Chưa kiểm tra thủ công trình duyệt desktop/màn hình hẹp.
+
 # 2026-12-14 — Bỏ tagline cũ ở trang hồ sơ cá nhân
 
 - Xóa riêng footer markup “SportBooking · Đặt sân thể thao dễ dàng” khỏi trang Hồ sơ cá nhân và bỏ CSS margin riêng của footer đó; giữ lại padding cuối trang.

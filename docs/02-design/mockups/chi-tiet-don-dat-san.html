@@ -123,7 +123,7 @@
             <div class="max-w-[1280px] w-full mx-auto px-margin py-space-lg flex flex-col gap-space-lg">
                 
                 <!-- Tiêu đề & Breadcrumb động -->
-                <div class="flex flex-col md:flex-row md:items-center justify-between gap-space-md">
+                <div class="flex flex-col gap-space-md">
                     <div class="flex flex-col gap-space-xs">
                         <nav aria-label="Breadcrumb" class="flex items-center gap-space-xs text-on-surface-variant text-sm font-medium">
                             <a class="hover:text-primary transition-colors" href="lich-su-dat-san.html">Lịch sử đặt sân</a>
@@ -143,17 +143,6 @@
                         </div>
                     </div>
 
-                    <!-- Nút thao tác nhanh -->
-                    <div class="flex items-center gap-space-sm self-start md:self-center">
-                        <button class="px-4 py-2 rounded-xl bg-surface-container-high hover:bg-surface-variant text-on-surface text-sm font-semibold transition-all flex items-center gap-1.5 shadow-sm cursor-pointer" onclick="window.print()" type="button">
-                            <span class="material-symbols-outlined text-[18px]">print</span>
-                            In đơn
-                        </button>
-                        <button class="px-4 py-2 rounded-xl bg-surface-container-high hover:bg-surface-variant text-on-surface text-sm font-semibold transition-all flex items-center gap-1.5 shadow-sm cursor-pointer" onclick="navigator.clipboard?.writeText(window.location.href); alert('Đã sao chép link đơn đặt sân!');" type="button">
-                            <span class="material-symbols-outlined text-[18px]">share</span>
-                            Chia sẻ
-                        </button>
-                    </div>
                 </div>
 
                 <!-- Bố cục chính 2 cột -->
@@ -442,13 +431,7 @@
                                 </div>
                             </div>
 
-                            <!-- Nút thao tác -->
                             <div class="flex flex-col gap-2 pt-1" id="orderActionsContainer">
-                                <button class="w-full py-3 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface text-sm font-bold transition-all flex items-center justify-center gap-2 cursor-pointer shadow-sm" onclick="window.print()" type="button">
-                                    <span class="material-symbols-outlined text-[18px]">file_download</span>
-                                    <span>Tải Hóa Đơn / Vé (PDF)</span>
-                                </button>
-                                
                                 <!-- VÙNG NÚT HỦY SÂN HOẶC THÔNG BÁO -->
                                 <div id="cancelActionWrapper" class="w-full">
                                     <button id="btnOpenCancelFlow" class="w-full py-3 rounded-xl bg-error-container hover:bg-red-200 text-error text-sm font-bold transition-all flex items-center justify-center gap-2 cursor-pointer shadow-sm" onclick="openCancelModal()" type="button">

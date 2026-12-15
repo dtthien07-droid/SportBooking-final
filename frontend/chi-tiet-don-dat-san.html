@@ -137,7 +137,7 @@
                 </button>
 
                 <!-- Tiêu đề đơn đặt sân -->
-                <div class="flex flex-col md:flex-row md:items-center justify-between gap-space-md">
+                <div class="flex flex-col gap-space-md">
                     <div class="flex flex-col gap-space-xs">
                         <div class="flex flex-wrap items-center gap-space-md mt-1">
                             <h1 class="text-2xl md:text-3xl font-bold text-on-surface tracking-tight" id="pageTitleOrderId">Đơn đặt sân --</h1>
@@ -150,18 +150,6 @@
                                 Đặt lúc <span id="orderTimeDisplay">--</span>
                             </span>
                         </div>
-                    </div>
-
-                    <!-- Nút thao tác nhanh -->
-                    <div class="flex items-center gap-space-sm self-start md:self-center">
-                        <button class="px-4 py-2 rounded-xl bg-surface-container-high hover:bg-surface-variant text-on-surface text-sm font-semibold transition-all flex items-center gap-1.5 shadow-sm cursor-not-allowed opacity-60" type="button" disabled title="Sắp có">
-                            <svg class="text-[18px]" data-sb-icon="print"></svg>
-                            In đơn · Sắp có
-                        </button>
-                        <button class="px-4 py-2 rounded-xl bg-surface-container-high hover:bg-surface-variant text-on-surface text-sm font-semibold transition-all flex items-center gap-1.5 shadow-sm cursor-not-allowed opacity-60" type="button" disabled title="Sắp có">
-                            <svg class="text-[18px]" data-sb-icon="share"></svg>
-                            Chia sẻ · Sắp có
-                        </button>
                     </div>
                 </div>
 
@@ -415,13 +403,7 @@
                                 </div>
                             </div>
 
-                            <!-- Nút thao tác -->
                             <div class="flex flex-col gap-2 pt-1" id="orderActionsContainer">
-                                <button class="w-full py-3 rounded-xl bg-surface-container hover:bg-surface-container-high text-on-surface text-sm font-bold transition-all flex items-center justify-center gap-2 cursor-not-allowed shadow-sm opacity-60" type="button" disabled title="Sắp có">
-                                    <svg class="text-[18px]" data-sb-icon="file_download"></svg>
-                                    <span>Tải Hóa Đơn / Vé (PDF) · Sắp có</span>
-                                </button>
-                                
                                 <!-- VÙNG NÚT HỦY SÂN HOẶC THÔNG BÁO -->
                                 <div id="cancelActionWrapper" class="w-full">
                                     <button id="btnOpenCancelFlow" class="w-full py-3 rounded-xl bg-error-container hover:bg-red-200 text-error text-sm font-bold transition-all flex items-center justify-center gap-2 cursor-not-allowed shadow-sm opacity-60" type="button" hidden>

@@ -211,7 +211,7 @@ test('decides the correct action for all booking states', () => {
   assert.deepEqual(decideTicketAction({ bookingId: '42', error: { status: 401 } }), { action: 'login' });
 });
 
-test('uses the mockup ticket card classes without forbidden content or active PDF action', () => {
+test('uses the mockup ticket card classes without placeholder print, share, or PDF actions', () => {
   assert.ok(mockupHtml.length > 0);
   for (const className of [
     'relative w-full bg-white rounded-3xl border border-slate-200/90 shadow-xl overflow-hidden flex flex-col lg:flex-row',
@@ -225,13 +225,13 @@ test('uses the mockup ticket card classes without forbidden content or active PD
   assert.match(pageHtml, /SportBooking Pass/);
   assert.match(pageHtml, /Mã QR vé/);
   assert.doesNotMatch(pageHtml, /check-in|VIP|Gold/i);
-  const buttons = [...pageHtml.matchAll(/<button\b[^>]*>[\s\S]*?<\/button>/gi)]
-    .map((match) => match[0]);
+  const buttonLabels = (html) => [...html.matchAll(/<button\b[^>]*>([\s\S]*?)<\/button>/gi)]
+    .map((match) => match[1].replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim());
+  const liveButtons = buttonLabels(pageHtml);
+  const mockupButtons = buttonLabels(mockupHtml);
   for (const label of ['In vé', 'Tải PDF', 'Chia sẻ']) {
-    const disabledButton = buttons.find((button) => button.includes(label));
-    assert.ok(disabledButton, `${label} button must exist.`);
-    assert.match(disabledButton, /\bdisabled\b/);
-    assert.match(disabledButton, /Sắp có/);
+    assert.equal(liveButtons.some((buttonLabel) => buttonLabel.includes(label)), false, `${label} placeholder must be removed.`);
+    assert.equal(mockupButtons.some((buttonLabel) => buttonLabel.includes(label)), false, `${label} mockup action must be removed.`);
   }
   const legacyIconFontPattern = new RegExp(
     `Material\\+Symbols|${['material', '-symbols-outlined'].join('')}`,

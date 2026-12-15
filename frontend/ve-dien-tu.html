@@ -67,28 +67,14 @@
 
     <main class="w-full pt-28 pb-16 flex-1 flex flex-col justify-center" id="ticketMain" hidden>
         <div class="max-w-[1060px] mx-auto w-full px-4 sm:px-6 flex flex-col gap-6">
-            <div class="ticket-page-actions flex flex-col gap-3">
-                <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div class="ticket-page-actions">
+                <div class="flex flex-col gap-4">
                     <div class="flex items-center flex-wrap gap-3">
                         <h1 class="font-headline text-2xl md:text-3xl font-bold text-slate-900 tracking-tight">Vé Điện Tử</h1>
                         <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#EAF5EF] text-[#087443] font-label text-xs font-semibold tracking-wide" id="ticketStatusBadge">
                             <span class="w-2 h-2 rounded-full bg-[#087443]"></span>
                             <span id="ticketStatusLabel">—</span>
                         </div>
-                    </div>
-                    <div class="flex items-center gap-2 self-start md:self-auto">
-                        <button class="px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-slate-500 font-label text-xs sm:text-sm font-medium flex items-center gap-1.5 shadow-sm opacity-60 cursor-not-allowed" type="button" disabled title="Sắp có">
-                            <svg class="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 8V3h10v5M7 17H5a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M7 14h10v7H7z"/></svg>
-                            <span>In vé · Sắp có</span>
-                        </button>
-                        <button class="px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-slate-500 font-label text-xs sm:text-sm font-medium flex items-center gap-1.5 shadow-sm opacity-60 cursor-not-allowed" type="button" disabled title="Sắp có">
-                            <svg class="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4"/></svg>
-                            <span>Tải PDF · Sắp có</span>
-                        </button>
-                        <button class="px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-slate-500 font-label text-xs sm:text-sm font-medium flex items-center gap-1.5 shadow-sm opacity-60 cursor-not-allowed" type="button" disabled title="Sắp có">
-                            <svg class="w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4m-5 5 5-5 5 5M5 14v6h14v-6"/></svg>
-                            <span>Chia sẻ · Sắp có</span>
-                        </button>
                     </div>
                 </div>
             </div>

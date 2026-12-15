@@ -367,6 +367,47 @@ test('detail page renders upcoming tickets and all booking states without hiding
   }
 });
 
+test('booking detail removes placeholders while retaining payment, QR, radar, and booking actions', async () => {
+  for (const id of [
+    'priceCourtTotal',
+    'priceDepositPaid',
+    'priceRemaining',
+    'priceRefunded',
+    'priceFinalTotal',
+    'paymentMethodText',
+    'displayTransactionId',
+    'ticketQrContent',
+    'matchSoon',
+    'radarStatus'
+  ]) {
+    assert.ok(detailHtml.includes(`id="${id}"`), `${id} must remain in the detail page.`);
+  }
+
+  const buttonLabels = [...detailHtml.matchAll(/<button\b[^>]*>([\s\S]*?)<\/button>/gi)]
+    .map((match) => match[1].replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim());
+  assert.equal(
+    buttonLabels.some((label) => /^(?:In đơn|Chia sẻ|Tải Hóa Đơn \/ Vé \(PDF\))/i.test(label)),
+    false
+  );
+
+  const confirmedPage = await createDetailHarness();
+  assert.equal(confirmedPage.elements.get('btnOpenCancelFlow').hidden, false);
+  assert.equal(confirmedPage.elements.get('openTicket').hidden, false);
+
+  const pendingPage = await createDetailHarness({
+    booking: {
+      ...baseBooking,
+      status: 'PENDING',
+      display_status_code: 'PENDING',
+      remaining_seconds: 120,
+      payment: { ...baseBooking.payment, status: 'PENDING' },
+      ticket: null
+    }
+  });
+  assert.equal(pendingPage.elements.get('continuePayment').hidden, false);
+  assert.equal(pendingPage.elements.get('openTicket').hidden, true);
+});
+
 test('detail payment block labels a half-paid deposit accurately', async () => {
   const page = await createDetailHarness({
     booking: {
