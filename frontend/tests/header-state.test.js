@@ -88,6 +88,15 @@ test('shared header includes the waiting-room link and its active route', () => 
   assert.match(headerSource, /window\.location\.pathname === '\/phong-cho\.html'/);
 });
 
+test('shared header does not include the sports news menu item', () => {
+  assert.doesNotMatch(headerSource, /Tin tức thể thao/);
+  const pages = findHtmlFiles(frontendRoot);
+  for (const file of pages) {
+    const html = fs.readFileSync(file, 'utf8');
+    assert.doesNotMatch(html, /Tin tức thể thao|tin-tuc-the-thao\.html/);
+  }
+});
+
 test('pending-booking-changed refreshes both the hold banner and notification count', () => {
   const target = new EventTarget();
   let pendingRefreshes = 0;

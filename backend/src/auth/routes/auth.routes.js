@@ -8,6 +8,7 @@ function createAuthRouter({
   authService,
   sessionService,
   sessionRepository,
+  passwordResetService,
   requireAuth,
   cookieName,
   matchmakingEnabled = false
@@ -40,6 +41,29 @@ function createAuthRouter({
       user: request.auth.user,
       features: { matchmakingEnabled }
     });
+  });
+
+  router.post('/forgot-password', async (request, response) => {
+    const forwardedFor = request.headers['x-forwarded-for'];
+    const ip = typeof forwardedFor === 'string'
+      ? forwardedFor.split(',')[0].trim()
+      : request.ip;
+    const result = await passwordResetService.requestReset({
+      email: request.body?.email,
+      ip
+    });
+    response.status(200).json(result);
+  });
+
+  router.post('/reset-password', async (request, response) => {
+    const result = await passwordResetService.resetPassword({
+      token: request.body?.token,
+      password: request.body?.password,
+      passwordConfirmation: request.body?.passwordConfirmation
+    });
+    response.status(result.ok ? 200 : 400).json(result.ok
+      ? { message: 'Đặt lại mật khẩu thành công.' }
+      : { message: result.message });
   });
 
   return router;

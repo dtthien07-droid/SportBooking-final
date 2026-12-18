@@ -74,7 +74,7 @@
                     <a class="px-4 py-2 rounded-xl bg-primary text-white shadow-sm transition-all" href="tim-san.html">Tìm sân</a>
                     <a class="px-4 py-2 rounded-xl text-on-surface-variant hover:bg-surface-container-high transition-all" href="lich-su-dat-san.html">Lịch sử đặt sân</a>
                     <a class="px-4 py-2 rounded-xl text-on-surface-variant hover:bg-surface-container-high transition-all" href="tim-doi-choi.html">Ghép đối</a>
-                    <a class="px-4 py-2 rounded-xl text-on-surface-variant hover:bg-surface-container-high transition-all" href="tin-tuc-the-thao.html">Tin tức thể thao</a>
+
                 </nav>
             </div>
 
@@ -113,7 +113,7 @@
     <main class="w-full pt-20 min-h-screen bg-surface">
         <div class="flex flex-col w-full">
             <div class="relative w-full max-w-[1440px] mx-auto px-margin pt-space-md pb-space-xl">
-                
+
                 <!-- 1. NÚT QUAY LẠI -->
                 <div class="flex items-center justify-between mb-space-md">
                     <button type="button" onclick="goBackPreviousPage()" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-surface-container-lowest hover:bg-surface-container text-on-surface text-sm font-semibold border border-gray-200 shadow-sm transition-all cursor-pointer group hover:border-primary/50">
@@ -226,7 +226,7 @@
 
                 <!-- 4. MA TRẬN KHUNG GIỜ VÀ PANEL TÓM TẮT -->
                 <div class="grid grid-cols-1 lg:grid-cols-12 gap-space-lg items-start">
-                    
+
                     <!-- CỘT TRÁI: MA TRẬN KHUNG GIỜ -->
                     <div class="lg:col-span-8 flex flex-col gap-space-md">
                         <div class="bg-primary/5 border border-green-200 p-space-md rounded-2xl flex items-center justify-between gap-space-md">
@@ -258,7 +258,7 @@
                     <!-- CỘT PHẢI: TÓM TẮT ĐẶT SÂN / PANEL GHÉP ĐỐI -->
                     <div class="lg:col-span-4 sticky top-24 space-y-space-md">
                         <div class="bg-surface-container-lowest rounded-2xl p-space-lg shadow-md border border-gray-200 space-y-space-md">
-                            
+
                             <div class="flex items-center justify-between pb-space-xs border-b">
                                 <h2 class="text-base font-bold text-on-surface flex items-center gap-1.5">
                                     <span class="material-symbols-outlined text-primary">receipt_long</span>
@@ -328,7 +328,7 @@
                                     <span>Giảm giá Voucher:</span>
                                     <span class="text-primary font-semibold" id="calcVoucherDiscount">-20.000đ</span>
                                 </div>
-                                
+
                                 <div class="flex items-baseline justify-between pt-2 border-t mt-2">
                                     <span class="font-bold text-sm text-on-surface" id="lblFinalTotal">Tổng thanh toán:</span>
                                     <div class="text-right">
@@ -409,7 +409,7 @@
                 const currentUser = getLoggedInUser();
                 const currentUid = currentUser ? (currentUser.id || currentUser.phone || 'me') : 'me';
 
-                const matchedLock = locks.find(l => 
+                const matchedLock = locks.find(l =>
                     String(l.facilityId) === String(facilityId) &&
                     l.courtName === courtName &&
                     l.date === dateKey &&
@@ -438,7 +438,7 @@
 
                 slotsArray.forEach(slot => {
                     // Loại bỏ khóa cũ nếu có
-                    const idx = locks.findIndex(l => 
+                    const idx = locks.findIndex(l =>
                         String(l.facilityId) === String(facilityId) &&
                         l.courtName === (slot.courtName || courtName) &&
                         l.date === dateKey &&
@@ -785,7 +785,7 @@
 
             document.getElementById('headerFacilityTitle').textContent = currentFacility.name;
             document.getElementById('quickNavFacilityName').textContent = currentFacility.name;
-            
+
             const mapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(currentFacility.name + ' ' + currentFacility.address)}`;
             document.getElementById('headerAddressContainer').innerHTML = `
                 <a href="${mapUrl}" target="_blank" rel="noopener noreferrer" class="hover:text-primary transition-colors hover:underline inline-flex items-center gap-1">
@@ -899,9 +899,9 @@
                             }
 
                             // 2. Kiểm tra ca đã được đặt chính thức (Đã thanh toán / CONFIRMED)
-                            const isActuallyBooked = bookedList.some(b => 
-                                b.courtName === court.name && 
-                                b.time === slot.time && 
+                            const isActuallyBooked = bookedList.some(b =>
+                                b.courtName === court.name &&
+                                b.time === slot.time &&
                                 b.date === selectedDateKey
                             );
                             if (isActuallyBooked) {
@@ -1113,7 +1113,7 @@
 
             const count = selectedSlotsList.length;
             document.getElementById('badgeSelectedCount').textContent = `${count} ca đã chọn`;
-            document.getElementById('badgeSelectedCount').className = count > 0 
+            document.getElementById('badgeSelectedCount').className = count > 0
                 ? 'px-2.5 py-0.5 rounded-full bg-green-100 text-primary text-xs font-bold'
                 : 'px-2.5 py-0.5 rounded-full bg-gray-100 text-gray-500 text-xs font-bold';
 

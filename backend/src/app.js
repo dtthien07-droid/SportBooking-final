@@ -43,6 +43,9 @@ const { getCookieName, getSecureCookieSetting } = require('./auth/session.cookie
 const { createSessionService } = require('./auth/session.service');
 const createSessionRepository = require('./auth/repositories/session.repository');
 const createUserRepository = require('./auth/repositories/user.repository');
+const createPasswordResetRepository = require('./auth/password-reset.repository');
+const { createPasswordResetService } = require('./auth/password-reset.service');
+const { createGmailMailer } = require('./auth/gmail.mailer');
 const healthRouter = require('./routes/health.routes');
 const { logDatabaseError } = require('./config/database-error-logger');
 const STATIC_CACHEABLE_EXTENSIONS = new Set([
@@ -133,6 +136,14 @@ function createApp({
     imageStorage
   });
   const sessionService = createSessionService({ sessionRepository });
+  const passwordResetRepository = createPasswordResetRepository(pool);
+  const gmailMailer = createGmailMailer({ env, logger });
+  const passwordResetService = createPasswordResetService({
+    repository: passwordResetRepository,
+    mailer: gmailMailer,
+    env,
+    logger
+  });
   const cookieName = getCookieName(env);
   const secureCookie = getSecureCookieSetting(env);
   const requireAuth = createRequireAuth({ sessionRepository, cookieName, secureCookie });
@@ -156,6 +167,7 @@ function createApp({
     sessionService,
     sessionRepository,
     requireAuth,
+    passwordResetService,
     cookieName,
     matchmakingEnabled
   }));

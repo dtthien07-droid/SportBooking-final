@@ -71,12 +71,12 @@
                     <a class="px-4 py-2 rounded-xl text-on-surface-variant hover:bg-surface-container-high transition-all" href="trangchu-user.html">Trang chủ</a>
                     <a class="px-4 py-2 rounded-xl text-on-surface-variant hover:bg-surface-container-high transition-all" href="tim-san.html">Tìm sân</a>
                     <a class="px-4 py-2 rounded-xl text-on-surface-variant hover:bg-surface-container-high transition-all" href="lich-su-dat-san.html">Lịch sử đặt sân</a>
-                    <a class="px-4 py-2 rounded-xl text-on-surface-variant hover:bg-surface-container-high transition-all" href="tin-tuc-the-thao.html">Tin tức thể thao</a>
+
                 </nav>
             </div>
 
             <div class="flex items-center gap-space-lg">
-                
+
                 <!-- KHỐI CHUÔNG THÔNG BÁO & POPOVER XEM NHANH ĐÃ CHUẨN HÓA UI -->
                 <div class="relative" id="notifDropdownContainer">
                     <button aria-label="Thông báo" id="btnToggleNotifDropdown" class="relative p-2.5 rounded-xl text-on-surface-variant hover:bg-surface-container transition-colors cursor-pointer flex items-center justify-center outline-none" type="button">
@@ -86,7 +86,7 @@
 
                     <!-- KHUNG XEM NHANH (KHÔNG CÒN BỊ CHÈN ĐÈ CHỮ, TÍNH SỐ CHƯA ĐỌC CHUẨN XÁC) -->
                     <div class="hidden absolute right-0 top-full mt-2 w-[360px] max-w-[calc(100vw-2rem)] bg-white rounded-2xl shadow-2xl border border-gray-100 flex-col z-50 overflow-hidden" id="quickNotifPopover">
-                        
+
                         <!-- Header: Tiêu đề + Huy hiệu đếm tự động + Nút Đã đọc tất cả -->
                         <div class="p-3.5 border-b border-gray-100 bg-surface-container-lowest flex items-center justify-between">
                             <div class="flex items-center gap-2">
@@ -204,10 +204,10 @@
 
                 <!-- 2-COLUMN MAIN CONTENT WORKSPACE -->
                 <div class="grid grid-cols-12 gap-space-xl items-start">
-                    
+
                     <!-- ================= CỘT TRÁI: CHI TIẾT CƠ SỞ (7 COLS) ================= -->
                     <div class="col-span-12 lg:col-span-7 flex flex-col gap-space-xl">
-                        
+
                         <!-- 2. THÔNG TIN CƠ BẢN -->
                         <section class="bg-surface-container-lowest rounded-2xl p-space-lg shadow-sm flex flex-col gap-space-md border border-gray-100">
                             <h2 class="text-base font-bold text-on-surface flex items-center gap-space-xs border-b pb-2">
@@ -257,7 +257,7 @@
                                 </h2>
                                 <span class="text-xs bg-surface-container-high px-space-sm py-1 rounded-full text-on-surface-variant font-medium">Áp dụng T2 - CN</span>
                             </div>
-                            
+
                             <div class="grid grid-cols-1 sm:grid-cols-2 gap-space-md">
                                 <div class="p-space-md rounded-xl bg-surface-container-low flex flex-col justify-between border border-gray-100">
                                     <div class="flex items-center justify-between mb-space-xs">
@@ -413,7 +413,7 @@
                     <!-- ================= CỘT PHẢI: KHỐI ĐẶT LỊCH STICKY (5 COLS) ================= -->
                     <div class="col-span-12 lg:col-span-5 sticky top-24">
                         <div class="bg-surface-container-lowest rounded-2xl border border-gray-200 shadow-md p-space-lg flex flex-col gap-space-md">
-                            
+
                             <div class="flex items-center justify-between border-b pb-space-sm">
                                 <div class="flex items-center gap-space-xs">
                                     <span class="material-symbols-outlined text-primary text-[26px]">event_available</span>
@@ -443,7 +443,7 @@
                                 <span id="bookingAvailableSlots">Hôm nay còn khung giờ trống</span>
                             </div>
 
-                            
+
 
 
                             <!-- Cam kết -->
@@ -754,7 +754,7 @@
             const media = SPORT_MEDIA[sportKey] || SPORT_MEDIA.soccer;
 
             document.title = `${v.name} - SportBooking`;
-            
+
             if (document.getElementById('breadcrumbCity')) document.getElementById('breadcrumbCity').textContent = 'Hà Nội';
             if (document.getElementById('breadcrumbDistrict')) document.getElementById('breadcrumbDistrict').textContent = v.district_name || 'Hà Nội';
             if (document.getElementById('breadcrumbSport')) document.getElementById('breadcrumbSport').textContent = v.sport_name || (sportKey === 'soccer' ? 'Bóng đá mini' : (sportKey === 'badminton' ? 'Cầu lông' : 'Pickleball'));
@@ -776,7 +776,7 @@
             const openTime = v.open_time || '06:00';
             const closeTime = v.close_time || '23:00';
             document.getElementById('facilityHours').textContent = `${openTime} - ${closeTime}`;
-            
+
             const rawPhone = v.phone || '0988888888';
             document.getElementById('facilityHotline').textContent = rawPhone;
             document.getElementById('btnCallHotline').href = `tel:${rawPhone.replace(/\D/g, '')}`;

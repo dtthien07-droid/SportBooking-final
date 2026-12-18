@@ -77,8 +77,7 @@ html body[class] {
 .sb-shared-header__brand-group { min-width: 0; gap: 32px; }
 .sb-shared-header__brand { color: #006b2c; text-decoration: none; font-size: 24px; font-weight: 700; letter-spacing: -.04em; white-space: nowrap; }
 .sb-shared-header__nav { display: flex; align-items: center; gap: 4px; }
-.sb-shared-header__link,
-.sb-shared-header__disabled {
+.sb-shared-header__link {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -94,8 +93,6 @@ html body[class] {
 }
 .sb-shared-header__link:hover { background: #e9edff; }
 .sb-shared-header__link[aria-current="page"] { background: #00873a; color: #f7fff2; box-shadow: 0 2px 5px rgb(0 107 44 / 16%); }
-.sb-shared-header__disabled { color: #68756a; cursor: default; }
-.sb-shared-header__soon { font-size: 10px; font-weight: 500; opacity: .8; }
 .sb-shared-header__controls { gap: 12px; }
 .sb-shared-header__notification { position: relative; }
 .sb-shared-header__icon-button,
@@ -246,7 +243,7 @@ body[data-page="profile"] [data-shared-header] + main { padding-top: 100px; }
 @media (max-width: 1050px) {
   .sb-shared-header__inner { gap: 12px; }
   .sb-shared-header__brand-group { gap: 12px; }
-  .sb-shared-header__link, .sb-shared-header__disabled { padding-right: 10px; padding-left: 10px; font-size: 12px; }
+  .sb-shared-header__link { padding-right: 10px; padding-left: 10px; font-size: 12px; }
 }
 
 @media (max-width: 820px) {
@@ -255,7 +252,7 @@ body[data-page="profile"] [data-shared-header] + main { padding-top: 100px; }
   .sb-shared-header__brand-group { gap: 8px; }
   .sb-shared-header__nav { display: none; position: absolute; top: 76px; left: 16px; right: 16px; flex-direction: column; align-items: stretch; padding: 8px; border: 1px solid #edf0f4; border-radius: 16px; background: #fff; box-shadow: 0 16px 36px rgb(20 27 43 / 14%); }
   .sb-shared-header__nav.is-open { display: flex; }
-  .sb-shared-header__link, .sb-shared-header__disabled { justify-content: space-between; min-height: 44px; padding: 10px 12px; font-size: 13px; }
+  .sb-shared-header__link { justify-content: space-between; min-height: 44px; padding: 10px 12px; font-size: 13px; }
   .sb-shared-header__controls { gap: 4px; }
   .sb-shared-header__account { gap: 4px; padding-left: 2px; }
   .sb-shared-header__user { display: none; }

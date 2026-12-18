@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="referrer" content="no-referrer">
+  <title>Quên mật khẩu - SportBooking</title>
+  <style>
+    body { margin: 0; font-family: system-ui, sans-serif; background: #f9f9ff; color: #141b2b; }
+    main { min-height: 100vh; display: grid; place-items: center; padding: 24px; box-sizing: border-box; }
+    .card { width: min(440px, 100%); padding: 32px; border-radius: 16px; background: #fff; box-shadow: 0 8px 32px rgba(20,27,43,.12); box-sizing: border-box; }
+    h1 { margin: 0 0 8px; font-size: 28px; }
+    p { line-height: 1.5; color: #3e4a3d; }
+    label { display: block; margin: 20px 0 8px; font-weight: 700; }
+    input { width: 100%; height: 48px; border: 1px solid #bdcaba; border-radius: 12px; padding: 0 14px; box-sizing: border-box; }
+    button { width: 100%; height: 48px; margin-top: 16px; border: 0; border-radius: 12px; background: #006b2c; color: #fff; font-weight: 700; cursor: pointer; }
+    button:disabled { opacity: .65; cursor: wait; }
+    .notice { min-height: 24px; margin-top: 16px; }
+    a { color: #006b2c; }
+  </style>
+</head>
+<body>
+  <main>
+    <section class="card">
+      <h1>Quên mật khẩu?</h1>
+      <p>Nhập email đã đăng ký để nhận hướng dẫn đặt lại mật khẩu.</p>
+      <form id="forgotForm" novalidate>
+        <label for="email">Email</label>
+        <input id="email" name="email" type="email" autocomplete="email" maxlength="254" required>
+        <button type="submit" id="submit">Gửi hướng dẫn</button>
+      </form>
+      <p class="notice" id="notice" role="status" aria-live="polite"></p>
+      <a href="/dang-nhap.html">Quay lại đăng nhập</a>
+    </section>
+  </main>
+  <script>
+    document.getElementById('forgotForm').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const button = document.getElementById('submit');
+      const notice = document.getElementById('notice');
+      button.disabled = true;
+      try {
+        const response = await fetch('/api/v1/auth/forgot-password', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: document.getElementById('email').value })
+        });
+        const result = await response.json();
+        notice.textContent = result.message || 'Nếu email tồn tại, chúng tôi đã gửi hướng dẫn';
+      } catch (_) {
+        notice.textContent = 'Nếu email tồn tại, chúng tôi đã gửi hướng dẫn';
+      } finally {
+        button.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

@@ -558,3 +558,18 @@
 - HTTP integration MySQL xác nhận thanh toán→request, hai B đồng thời chỉ một thành công, notification A/B, lưới giờ và lịch trận ghép B.
 - Trang kết quả ghép có dữ liệu thật; lịch sử có tab Trận ghép; trang thành công có Tìm đối/Mời bạn bè theo cấu hình.
 - Backend matchmaking unit 20/20, frontend 269/269, integration matchmaking-payment 1/1. Browser E2E chưa chạy; backend tổng còn 6 đỏ baseline ở slot generator/admin ngoài phạm vi Module 11.
+# 2026-12-18 — Gỡ Tin tức thể thao và bổ sung quên mật khẩu
+
+- Gỡ mục “Tin tức thể thao · Sắp có” khỏi header dùng chung, menu trang lịch sử/chi tiết, CSS disabled/Sắp có và các mockup còn liên kết; mockup trang tin tức độc lập đã được xóa. Giữ nguyên các mục menu còn lại và luồng đặt sân/giữ chỗ/thanh toán/vé QR/polling/phân quyền.
+- Cập nhật roadmap hướng phát triển bằng nội dung “Tin tức thể thao (RSS), email thông báo, Admin tạo tài khoản chủ sân/nhân viên”.
+- Thêm trang `/quen-mat-khau.html` và `/dat-lai-mat-khau.html`, API public forgot/reset, token reset 32 byte lưu sha256 trong migration 018, token cũ bị vô hiệu, transaction đổi mật khẩu/revoke session và chống dùng lại token.
+- Thêm adapter Gmail fetch-only: OAuth access token có cache, multipart text/HTML, base64url, tiêu đề UTF-8 RFC 2047, Message-ID, chế độ demo bị chặn ở production trừ biến bật rõ ràng. Không SMTP/nodemailer/googleapis và không trả/log token.
+- Migration 018 chạy lại nhiều lần đạt trên `sportbooking_test`; chưa áp dụng `sportbooking_dev`, Render hoặc TiDB và chưa tạo backup dev.
+- Frontend: test mục 1 PASS, test mục 2 PASS, backend full suite PASS, test reset tập trung 8/8, `git diff --check` sạch. Chưa kiểm gửi thử Gmail, hộp Spam và giao diện manual; chưa đặt biến Gmail thật.
+# 2026-12-18 — Sửa route quên mật khẩu và mở rộng lookup email
+
+- Route `forgot-password` đã được di chuyển ra khỏi callback `/me`, route đặt lại mật khẩu cũng được đăng ký đúng cấp auth router.
+- Lookup tài khoản reset chuẩn hóa `TRIM/LOWER` email ở DB; không còn allowlist/whitelist, điều kiện APP_ENV hoặc hard-code email trong luồng quên mật khẩu.
+- Thêm log tạm phân nhánh no-user, invalid account status, rate limit, create-token error, send-mail success/error; không ghi token, secret hoặc link.
+- Kiểm thử API local với một tài khoản USER khác đã ACTIVE: phản hồi chung đạt; log đi nhánh `mail-send-success`, xác nhận không giới hạn người nhận trong code.
+- Frontend suite PASS; backend suite PASS; test reset tập trung PASS; `git diff --check` cần xác nhận cuối. Chưa kiểm Gmail Inbox/Spam trực tiếp.

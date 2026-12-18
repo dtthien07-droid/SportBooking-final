@@ -575,12 +575,6 @@
       }
       nav.append(matchmaking);
 
-      for (const label of ['Tin tức thể thao']) {
-        const item = element('span', 'sb-shared-header__disabled');
-        item.setAttribute('aria-disabled', 'true');
-        item.append(document.createTextNode(label), element('span', 'sb-shared-header__soon', 'Sắp có'));
-        nav.append(item);
-      }
         menuButton.addEventListener('click', () => {
           const expanded = menuButton.getAttribute('aria-expanded') === 'true';
           menuButton.setAttribute('aria-expanded', String(!expanded));

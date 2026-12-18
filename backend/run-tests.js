@@ -37,6 +37,11 @@ if (testEnvironment.DB_HOST !== '127.0.0.1'
 
 const testPaths = process.argv.includes('--frontend')
   ? [path.join('..', 'frontend', 'tests', '*.test.js')]
+  : process.argv.includes('--password-reset')
+    ? [
+      path.join('tests', 'password-reset.test.js'),
+      path.join('tests', 'password-reset.integration.test.js')
+    ]
   : process.argv.includes('--reviews')
     ? [
       path.join('tests', 'reviews.service.test.js'),

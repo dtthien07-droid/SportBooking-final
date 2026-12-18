@@ -84,7 +84,7 @@
                     <a class="px-4 py-2 rounded-xl text-on-surface-variant hover:bg-surface-container transition-all" href="trangchu-user.html">Trang chủ</a>
                     <a class="px-4 py-2 rounded-xl text-on-surface-variant hover:bg-surface-container transition-all" href="chon-khung-gio.html">Tìm sân</a>
                     <a class="px-4 py-2 rounded-xl text-on-surface-variant hover:bg-surface-container transition-all" href="lich-su-dat-san.html">Lịch sử đặt sân</a>
-                    <a class="px-4 py-2 rounded-xl text-on-surface-variant hover:bg-surface-container transition-all" href="thong-bao.html">Tin tức thể thao</a>
+
                 </nav>
             </div>
 
@@ -141,7 +141,7 @@
     <main class="w-full pt-20 min-h-screen bg-surface">
         <div class="flex flex-col w-full">
             <div class="max-w-[1440px] w-full mx-auto px-margin py-space-xl">
-                
+
                 <!-- Page Subheader -->
                 <div class="flex flex-wrap items-center justify-between gap-space-md mb-space-lg">
                     <div class="flex items-center gap-space-xs text-on-surface-variant font-label-md text-label-md">
@@ -157,10 +157,10 @@
 
                 <!-- Main Grid Layout -->
                 <div class="grid grid-cols-1 lg:grid-cols-12 gap-space-xl items-start">
-                    
+
                     <!-- Left Column: Personal Profile Sidebar (4 Cols) -->
                     <aside class="lg:col-span-4 flex flex-col gap-space-lg">
-                        
+
                         <!-- Summary Profile Card -->
                         <div class="bg-surface-container-lowest rounded-xl p-space-lg shadow-sm flex flex-col items-center text-center relative overflow-hidden">
                             <div class="absolute -right-12 -top-12 w-32 h-32 bg-primary/5 rounded-full pointer-events-none"></div>
@@ -261,7 +261,7 @@
 
                     <!-- Right Column: Account Details & Sport Statistics (8 Cols) -->
                     <section class="lg:col-span-8 flex flex-col gap-space-xl">
-                        
+
                         <!-- Section 1: Thống kê nhanh Metric Bento (Được gắn ID động) -->
                         <div class="grid grid-cols-1 md:grid-cols-3 gap-space-md">
                             <div class="bg-surface-container-lowest rounded-xl p-space-md shadow-sm flex items-center gap-space-md">
@@ -689,7 +689,7 @@
                 if (n.desc === undefined && n.content) { n.desc = n.content; hasFix = true; }
                 if (n.content === undefined && n.desc) { n.content = n.desc; hasFix = true; }
                 if (n.time) { delete n.time; hasFix = true; }
-                
+
                 if (!n.read || n.unread) {
                     n.read = true;
                     n.unread = false;
