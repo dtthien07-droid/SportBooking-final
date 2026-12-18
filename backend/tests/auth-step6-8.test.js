@@ -20,6 +20,10 @@ function createMemoryPool() {
       state.queries.push({ sql, params });
       const statement = sql.replace(/\s+/g, ' ').trim();
 
+      if (statement.includes('FROM users WHERE LOWER(TRIM(email)) = LOWER(TRIM(?))')) {
+        const email = String(params[0]).trim().toLowerCase();
+        return [state.users.filter((user) => user.email === email).map((user) => ({ ...user }))];
+      }
       if (statement.includes('FROM users WHERE email = ?')) {
         return [state.users.filter((user) => user.email === params[0]).map((user) => ({ ...user }))];
       }
@@ -39,6 +43,7 @@ function createMemoryPool() {
           gender,
           skillLevel,
           favoriteSport,
+          accountStatus,
           termsAcceptedAt
         ] = params;
         const user = {
@@ -51,7 +56,7 @@ function createMemoryPool() {
           skill_level: skillLevel,
           favorite_sport: favoriteSport,
           role: 'USER',
-          account_status: 'ACTIVE',
+          account_status: accountStatus || 'PENDING_VERIFICATION',
           failed_login_count: 0,
           login_locked_until: null,
           terms_accepted_at: termsAcceptedAt
@@ -102,6 +107,12 @@ function createMemoryPool() {
         const [passwordHash, id] = params;
         const user = state.users.find((item) => item.id === id);
         if (user) user.password_hash = passwordHash;
+        return [{ affectedRows: user ? 1 : 0 }];
+      }
+      if (statement.startsWith("UPDATE users SET account_status = 'ACTIVE'")) {
+        const id = params[0];
+        const user = state.users.find((item) => item.id === id);
+        if (user) user.account_status = 'ACTIVE';
         return [{ affectedRows: user ? 1 : 0 }];
       }
       if (statement.startsWith('INSERT INTO user_sessions')) {
@@ -209,6 +220,9 @@ test('auth routes, eight-hour hashed sessions, profile changes, password changes
         role: 'ADMIN'
       })
     });
+    if (registration.status !== 201) {
+      console.error('[auth-step6-8] registration failed', registration.status, await registration.text());
+    }
     assert.equal(registration.status, 201);
     const registeredBody = await registration.json();
     assert.equal(registeredBody.user.role, 'USER');
@@ -216,6 +230,10 @@ test('auth routes, eight-hour hashed sessions, profile changes, password changes
     assert.equal(registeredBody.user.favoriteSport, 'soccer');
     assert.equal(registeredBody.user.skillLevel, 'GOOD');
     assert.equal(Object.hasOwn(registeredBody.user, 'password_hash'), false);
+    await pool.execute(
+      `UPDATE users SET account_status = 'ACTIVE', updated_at = UTC_TIMESTAMP(3) WHERE id = ?`,
+      [registeredBody.user.id]
+    );
 
     const login = await fetch(`${baseUrl}/api/v1/auth/login`, {
       method: 'POST',

@@ -12,6 +12,8 @@
     "test:local": "node run-tests.js",
     "test:frontend": "node run-tests.js --frontend",
     "test:password-reset": "node run-tests.js --password-reset",
+    "test:email-verification": "node run-tests.js --email-verification",
+    "migrate:email-verification": "node ../infra/database/migrate-email-verification.js",
     "migrate:password-reset": "node ../infra/database/migrate-password-reset.js",
     "migrate:facilities": "node ../infra/database/migrate-facilities.js",
     "seed:facilities": "node ../infra/database/seed-facilities.js"

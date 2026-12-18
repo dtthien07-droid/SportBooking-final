@@ -9,6 +9,7 @@ function createAuthRouter({
   sessionService,
   sessionRepository,
   passwordResetService,
+  emailVerificationService,
   requireAuth,
   cookieName,
   matchmakingEnabled = false
@@ -17,6 +18,14 @@ function createAuthRouter({
 
   router.post('/register', async (request, response) => {
     const user = await authService.register(request.body);
+    try {
+      await emailVerificationService.createAndSend({
+        userId: user.id,
+        email: user.email
+      });
+    } catch (error) {
+      console.error(`[Email Verification] initial send failed: ${error.code || error.message}`);
+    }
     response.status(201).json({ user });
   });
 
@@ -64,6 +73,24 @@ function createAuthRouter({
     response.status(result.ok ? 200 : 400).json(result.ok
       ? { message: 'Đặt lại mật khẩu thành công.' }
       : { message: result.message });
+  });
+
+  router.get('/verify-email', async (request, response) => {
+    const verified = await emailVerificationService.verify(request.query?.token);
+    response.status(verified ? 200 : 400).json(
+      verified
+        ? { message: 'Email đã được xác minh thành công.' }
+        : { message: 'Liên kết xác minh không hợp lệ hoặc đã hết hạn.' }
+    );
+  });
+
+  router.post('/resend-verification', async (request, response) => {
+    const forwardedFor = request.headers['x-forwarded-for'];
+    const ip = typeof forwardedFor === 'string'
+      ? forwardedFor.split(',')[0].trim()
+      : request.ip;
+    const result = await emailVerificationService.resend(request.body?.email, ip);
+    response.status(200).json(result);
   });
 
   return router;

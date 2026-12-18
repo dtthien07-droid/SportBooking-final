@@ -115,6 +115,24 @@ test('locked accounts do not receive mail', async () => {
   assert.equal(sent, false);
 });
 
+test('pending verification accounts do not receive password reset mail', async () => {
+  let sent = false;
+  const service = createPasswordResetService({
+    repository: {
+      async findUserByEmail() {
+        return { id: 2, email: 'pending@example.test', account_status: 'PENDING_VERIFICATION' };
+      },
+      async createToken() { throw new Error('must not create'); }
+    },
+    mailer: { async sendMail() { sent = true; } },
+    env: { RESET_PASSWORD_MODE: 'email', APP_BASE_URL: 'https://example.test' },
+    sleep: async () => {}
+  });
+  const result = await service.requestReset({ email: 'pending@example.test', ip: '10.0.0.2' });
+  assert.equal(result.message, GENERIC_REQUEST_MESSAGE);
+  assert.equal(sent, false);
+});
+
 test('demo mode is blocked in production', async () => {
   const logs = [];
   const service = createPasswordResetService({

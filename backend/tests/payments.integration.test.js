@@ -62,6 +62,10 @@ test('payment attempts, ticket issuance, ownership, and expiry work on sportbook
       assert.equal(registration.status, 201);
       const { user } = await registration.json();
       userIds.push(String(user.id));
+      await pool.execute(
+        `UPDATE users SET account_status = 'ACTIVE', updated_at = UTC_TIMESTAMP(3) WHERE id = ?`,
+        [user.id]
+      );
       if (role === 'ADMIN') {
         await pool.execute('UPDATE users SET role = ? WHERE id = ?', ['ADMIN', user.id]);
       }

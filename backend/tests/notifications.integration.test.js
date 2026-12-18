@@ -89,6 +89,10 @@ test('notification API and booking events work transactionally over HTTP on spor
       assert.equal(registration.status, 201);
       const { user } = await registration.json();
       userIds.push(String(user.id));
+      await pool.execute(
+        `UPDATE users SET account_status = 'ACTIVE', updated_at = UTC_TIMESTAMP(3) WHERE id = ?`,
+        [user.id]
+      );
       const login = await requestJson(baseUrl, '/api/v1/auth/login', 'POST', { email, password });
       assert.equal(login.status, 200);
       return { id: String(user.id), cookie: cookiePair(login.headers.get('set-cookie')) };

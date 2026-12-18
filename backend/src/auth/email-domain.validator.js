@@ -2,6 +2,31 @@
 
 const dnsPromises = require('node:dns').promises;
 
+const COMMON_TYPOS = new Map([
+  ['gmai.com', 'gmail.com'],
+  ['gmial.com', 'gmail.com'],
+  ['gamil.com', 'gmail.com'],
+  ['gmail.con', 'gmail.com'],
+  ['gmail.co', 'gmail.com'],
+  ['hotmial.com', 'hotmail.com'],
+  ['hotmai.com', 'hotmail.com'],
+  ['yaho.com', 'yahoo.com'],
+  ['yahoo.con', 'yahoo.com'],
+  ['outlok.com', 'outlook.com'],
+  ['outlook.con', 'outlook.com']
+]);
+
+function suggestEmailDomain(email) {
+  if (typeof email !== 'string') return null;
+  const normalized = email.trim().toLowerCase();
+  const at = normalized.lastIndexOf('@');
+  if (at <= 0 || at === normalized.length - 1) return null;
+  const domain = normalized.slice(at + 1);
+  const suggestion = COMMON_TYPOS.get(domain);
+  if (!suggestion) return null;
+  return `${normalized.slice(0, at)}@${suggestion}`;
+}
+
 function isNameNotFound(error) {
   return error && ['ENOTFOUND', 'ENNXDOMAIN', 'NXDOMAIN'].includes(error.code);
 }
@@ -61,4 +86,4 @@ function createEmailDomainValidator({ dns = dnsPromises, timeoutMs = 1500 } = {}
   };
 }
 
-module.exports = { createEmailDomainValidator };
+module.exports = { createEmailDomainValidator, suggestEmailDomain };

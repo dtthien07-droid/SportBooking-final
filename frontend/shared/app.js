@@ -103,6 +103,29 @@
     return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value) && value.length <= 254;
   }
 
+  function suggestEmailDomain(value) {
+    const suggestions = {
+      'gmai.com': 'gmail.com',
+      'gmial.com': 'gmail.com',
+      'gamil.com': 'gmail.com',
+      'gmail.con': 'gmail.com',
+      'gmail.co': 'gmail.com',
+      'hotmial.com': 'hotmail.com',
+      'hotmai.com': 'hotmail.com',
+      'yaho.com': 'yahoo.com',
+      'yahoo.con': 'yahoo.com',
+      'outlok.com': 'outlook.com',
+      'outlook.con': 'outlook.com'
+    };
+    if (!validateEmail(value)) return null;
+    const at = value.lastIndexOf('@');
+    const domain = value.slice(at + 1);
+    const suggestedDomain = suggestions[domain];
+    return suggestedDomain
+      ? `${value.slice(0, at)}@${suggestedDomain}`
+      : null;
+  }
+
   function validatePhone(value) {
     return /^\+?\d{8,15}$/.test(value.trim().replace(/[\s().-]/g, ''));
   }
@@ -117,6 +140,10 @@
       errors.fullName = 'Vui lòng nhập họ tên (tối đa 120 ký tự).';
     }
     if (!validateEmail(values.email)) errors.email = 'Vui lòng nhập email hợp lệ.';
+    const emailSuggestion = suggestEmailDomain(values.email);
+    if (emailSuggestion) {
+      errors.email = `Bạn có phải muốn nhập ${emailSuggestion}?`;
+    }
     if (!validatePhone(values.phone)) errors.phone = 'Số điện thoại cần có từ 8 đến 15 chữ số.';
     if (values.password.length < 8 || !passwordWithinLimit(values.password)) {
       errors.password = 'Mật khẩu cần có ít nhất 8 ký tự và tối đa 72 byte UTF-8.';
@@ -139,6 +166,8 @@
       showNotice('Không thể đăng nhập bằng thông tin này. Hãy kiểm tra email và mật khẩu.');
     } else if (error.status === 403 && error.code === 'ACCOUNT_LOCKED') {
       showNotice('Tài khoản của bạn đã bị khóa. Vui lòng liên hệ quản trị viên để được hỗ trợ.');
+    } else if (error.status === 403 && error.code === 'EMAIL_NOT_VERIFIED') {
+      showNotice('Tài khoản chưa được xác minh email. Vui lòng kiểm tra hộp thư hoặc gửi lại email xác minh.');
     } else if (error.status === 403) {
       showNotice('Không thể đăng nhập bằng tài khoản này. Vui lòng liên hệ quản trị viên để được hỗ trợ.');
     } else if (error.status === 423) {
@@ -153,7 +182,9 @@
       const message = (error.message || '').toLowerCase();
       const errors = {};
       if (message.includes('full name')) errors.fullName = 'Vui lòng nhập họ tên hợp lệ.';
-      if (message.includes('email')) errors.email = 'Vui lòng kiểm tra địa chỉ email.';
+      if (message.includes('email')) {
+        errors.email = error.message || 'Vui lòng kiểm tra địa chỉ email.';
+      }
       if (message.includes('phone')) errors.phone = 'Vui lòng kiểm tra số điện thoại.';
       if (message.includes('gender')) errors.gender = 'Vui lòng chọn giới tính hợp lệ.';
       if (message.includes('favorite sport')) errors.favorite_sport = 'Vui lòng chọn môn thể thao hợp lệ.';
@@ -232,7 +263,9 @@
     } else if (params.get('accessDenied') === '1') {
       showNotice('Bạn không có quyền truy cập');
     } else if (params.get('registered') === '1') {
-      showNotice('Tài khoản đã được tạo. Đăng nhập để tiếp tục.', 'success');
+      showNotice(params.get('verify') === '1'
+        ? 'Tài khoản đã được tạo. Vui lòng kiểm tra email để xác minh trước khi đăng nhập.'
+        : 'Tài khoản đã được tạo. Đăng nhập để tiếp tục.', 'success');
     } else if (params.get('loggedOut') === '1') {
       showNotice('Bạn đã đăng xuất thành công.', 'success');
     }
@@ -280,6 +313,13 @@
     const form = document.querySelector('[data-form="register"]');
     const registrationDraft = window.SportBookingRegistrationDraft?.init(form);
     bindRegistrationChoices(form);
+    const emailInput = form.elements.email;
+    if (emailInput && typeof emailInput.addEventListener === 'function') emailInput.addEventListener('input', () => {
+      const suggestion = suggestEmailDomain(normalizeEmail(emailInput.value));
+      setFieldError(form, 'email', suggestion
+        ? `Bạn có phải muốn nhập ${suggestion}?`
+        : '');
+    });
     if (!window.SportBookingLegalConsent
         || typeof window.SportBookingLegalConsent.init !== 'function') {
       throw new Error('Không thể tải hộp thoại đọc điều khoản.');
@@ -316,7 +356,7 @@
           })
         });
         registrationDraft?.clear();
-        window.location.assign('/dang-nhap.html?registered=1');
+        window.location.assign('/dang-nhap.html?registered=1&verify=1');
       } catch (error) {
         setRegisterErrors(form, error);
         setLoading(button, false);

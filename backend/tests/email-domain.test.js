@@ -2,7 +2,10 @@
 
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { createEmailDomainValidator } = require('../src/auth/email-domain.validator');
+const {
+  createEmailDomainValidator,
+  suggestEmailDomain
+} = require('../src/auth/email-domain.validator');
 
 function dnsError(code) {
   const error = new Error(code);
@@ -93,4 +96,12 @@ test('email domain validation fails open for transient DNS errors and timeout', 
 
   assert.equal(await networkFailure('person@example.test'), true);
   assert.equal(await timeout('person@example.test'), true);
+});
+
+test('common misspelled domains return a Gmail-style correction', () => {
+  assert.equal(suggestEmailDomain('  User@GMAI.COM  '), 'user@gmail.com');
+  assert.equal(suggestEmailDomain('user@gmial.com'), 'user@gmail.com');
+  assert.equal(suggestEmailDomain('user@gmail.con'), 'user@gmail.com');
+  assert.equal(suggestEmailDomain('user@hotmial.com'), 'user@hotmail.com');
+  assert.equal(suggestEmailDomain('user@gmail.com'), null);
 });

@@ -573,3 +573,12 @@
 - Thêm log tạm phân nhánh no-user, invalid account status, rate limit, create-token error, send-mail success/error; không ghi token, secret hoặc link.
 - Kiểm thử API local với một tài khoản USER khác đã ACTIVE: phản hồi chung đạt; log đi nhánh `mail-send-success`, xác nhận không giới hạn người nhận trong code.
 - Frontend suite PASS; backend suite PASS; test reset tập trung PASS; `git diff --check` cần xác nhận cuối. Chưa kiểm Gmail Inbox/Spam trực tiếp.
+# 2026-12-18 — Xác minh email đăng ký
+
+- Thêm state `PENDING_VERIFICATION` cho tài khoản mới; login chặn tài khoản chưa xác minh bằng thông báo riêng.
+- Thêm xác minh email bằng token ngẫu nhiên 32 byte, lưu sha256, hết hạn 30 phút, dùng một lần; xác minh thành công chuyển tài khoản sang `ACTIVE` trong transaction.
+- Thêm gửi lại xác minh với rate limit email/IP và thông báo chung; quên mật khẩu không gửi mail cho tài khoản chưa xác minh.
+- Kiểm tra tên miền sai chính tả phổ biến ở backend/frontend; validator MX dùng DNS fail-open khi lỗi mạng/time-out.
+- Migration 019 thêm trạng thái pending và bảng `email_verification_tokens`; đã áp dụng/xác minh lặp lại trên `sportbooking_test` và `sportbooking_dev`.
+- Test tập trung xác minh email 9/9 PASS; frontend 398/398 PASS; backend 245/245 PASS; `git diff --check` sạch.
+- Chưa gửi thử Gmail thật và chưa xác nhận Inbox/Spam, Render hoặc TiDB.

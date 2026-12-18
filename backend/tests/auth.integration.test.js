@@ -98,7 +98,12 @@ test('auth integration against sportbooking_test', async (t) => {
       role: 'ADMIN'
     });
     assert.equal(registration.status, 201);
-    const registered = (await registration.json()).user;
+    const registeredBody = await registration.json();
+    await pool.execute(
+      `UPDATE users SET account_status = 'ACTIVE', updated_at = UTC_TIMESTAMP(3) WHERE id = ?`,
+      [registeredBody.user.id]
+    );
+    const registered = registeredBody.user;
     assert.equal(registered.role, 'USER');
     assert.equal(registered.gender, 'FEMALE');
     assert.equal(registered.favoriteSport, 'pickleball');

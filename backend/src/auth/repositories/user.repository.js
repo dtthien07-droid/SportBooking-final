@@ -13,7 +13,7 @@ function createUserRepository(pool) {
                 role, account_status, failed_login_count, login_locked_until,
                 terms_accepted_at, created_at, updated_at
          FROM users
-         WHERE email = ?
+         WHERE LOWER(TRIM(email)) = LOWER(TRIM(?))
          LIMIT 1`,
         [email]
       );
@@ -53,14 +53,15 @@ function createUserRepository(pool) {
       gender = null,
       skillLevel = null,
       favoriteSport = null,
-      termsAcceptedAt
+      termsAcceptedAt,
+      accountStatus = 'PENDING_VERIFICATION'
     }) {
       const [result] = await pool.execute(
         `INSERT INTO users
            (full_name, email, password_hash, phone, gender, skill_level, favorite_sport,
-            terms_accepted_at, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))`,
-        [fullName, email, passwordHash, phone, gender, skillLevel, favoriteSport, termsAcceptedAt]
+            account_status, terms_accepted_at, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(3), UTC_TIMESTAMP(3))`,
+        [fullName, email, passwordHash, phone, gender, skillLevel, favoriteSport, accountStatus, termsAcceptedAt]
       );
       return result.insertId;
     },

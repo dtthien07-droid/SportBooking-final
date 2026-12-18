@@ -135,6 +135,10 @@ test('public facilities require an active facility and court, while slot booking
     });
     assert.equal(registration.status, 201);
     userId = (await registration.json()).user.id;
+    await pool.execute(
+      `UPDATE users SET account_status = 'ACTIVE', updated_at = UTC_TIMESTAMP(3) WHERE id = ?`,
+      [userId]
+    );
 
     const login = await fetch(`${baseUrl}/api/v1/auth/login`, {
       method: 'POST',

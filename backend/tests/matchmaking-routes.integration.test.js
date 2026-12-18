@@ -70,6 +70,10 @@ test('matchmaking static routes stay ahead of id routes on createApp', async () 
     });
     assert.equal(registration.status, 201);
     userId = String((await registration.json()).user.id);
+    await pool.execute(
+      `UPDATE users SET account_status = 'ACTIVE', updated_at = UTC_TIMESTAMP(3) WHERE id = ?`,
+      [userId]
+    );
 
     const login = await requestJson(baseUrl, '/api/v1/auth/login', {
       method: 'POST',

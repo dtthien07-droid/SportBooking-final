@@ -86,6 +86,10 @@ test('booking holds, locking, cancellation, and expiry work on sportbooking_test
       assert.equal(registration.status, 201);
       const { user } = await registration.json();
       userIds.push(String(user.id));
+      await pool.execute(
+        `UPDATE users SET account_status = 'ACTIVE', updated_at = UTC_TIMESTAMP(3) WHERE id = ?`,
+        [user.id]
+      );
 
       const login = await postJson(baseUrl, '/api/v1/auth/login', { email, password });
       assert.equal(login.status, 200);

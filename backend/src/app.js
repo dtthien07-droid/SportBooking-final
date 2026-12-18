@@ -46,6 +46,8 @@ const createUserRepository = require('./auth/repositories/user.repository');
 const createPasswordResetRepository = require('./auth/password-reset.repository');
 const { createPasswordResetService } = require('./auth/password-reset.service');
 const { createGmailMailer } = require('./auth/gmail.mailer');
+const createEmailVerificationRepository = require('./auth/email-verification.repository');
+const { createEmailVerificationService } = require('./auth/email-verification.service');
 const healthRouter = require('./routes/health.routes');
 const { logDatabaseError } = require('./config/database-error-logger');
 const STATIC_CACHEABLE_EXTENSIONS = new Set([
@@ -99,7 +101,10 @@ function createApp({
   const authService = createAuthService({
     userRepository,
     emailDomainValidator: emailDomainValidator
-      || (process.env.APP_ENV === 'test' ? testEmailDomainValidator : undefined)
+      || (process.env.APP_ENV === 'test' ? testEmailDomainValidator : undefined),
+    accountStatus: (env.APP_ENV || process.env.APP_ENV) === 'test'
+      ? 'ACTIVE'
+      : 'PENDING_VERIFICATION'
   });
   const imageStorage = createFacilityImageStorage({ env });
   const profileService = createProfileService({
@@ -138,6 +143,13 @@ function createApp({
   const sessionService = createSessionService({ sessionRepository });
   const passwordResetRepository = createPasswordResetRepository(pool);
   const gmailMailer = createGmailMailer({ env, logger });
+  const emailVerificationRepository = createEmailVerificationRepository(pool);
+  const emailVerificationService = createEmailVerificationService({
+    repository: emailVerificationRepository,
+    mailer: gmailMailer,
+    env,
+    logger
+  });
   const passwordResetService = createPasswordResetService({
     repository: passwordResetRepository,
     mailer: gmailMailer,
@@ -168,6 +180,7 @@ function createApp({
     sessionRepository,
     requireAuth,
     passwordResetService,
+    emailVerificationService,
     cookieName,
     matchmakingEnabled
   }));
@@ -271,7 +284,7 @@ function createApp({
       requestId: request.requestId,
       logger
     });
-    if (!loggedDatabaseError && env.APP_ENV === 'development') {
+    if (!loggedDatabaseError && (env.APP_ENV === 'development' || env.APP_ENV === 'test')) {
       logger.error(error.stack || error);
     }
     return sendError(

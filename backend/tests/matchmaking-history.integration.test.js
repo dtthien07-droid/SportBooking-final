@@ -89,6 +89,10 @@ test('history APIs return owner and joiner data, filters and pagination only for
       const registered = await registration.json();
       const userId = String(registered.user.id);
       userIds.push(userId);
+      await pool.execute(
+        `UPDATE users SET account_status = 'ACTIVE', updated_at = UTC_TIMESTAMP(3) WHERE id = ?`,
+        [userId]
+      );
       const login = await requestJson(baseUrl, '/api/v1/auth/login', {
         method: 'POST',
         body: { email, password }

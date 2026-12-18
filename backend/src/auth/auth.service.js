@@ -2,7 +2,7 @@
 
 const passwordHelper = require('./password.helper');
 const { formatGender, formatSkillLevel } = require('./profile-labels');
-const { createEmailDomainValidator } = require('./email-domain.validator');
+const { createEmailDomainValidator, suggestEmailDomain } = require('./email-domain.validator');
 
 const TERMS_TEXT = 'Tôi đồng ý sử dụng SportBooking đúng mục đích đặt sân, cung cấp thông tin chính xác, và tuân thủ nội quy, chính sách hủy của từng cơ sở.';
 const MAX_PASSWORD_BYTES = 72;
@@ -87,7 +87,8 @@ function createAuthService({
   userRepository,
   passwords = passwordHelper,
   now = () => Date.now(),
-  emailDomainValidator = createEmailDomainValidator()
+  emailDomainValidator = createEmailDomainValidator(),
+  accountStatus = 'PENDING_VERIFICATION'
 }) {
   if (!userRepository
       || typeof userRepository.findByEmail !== 'function'
@@ -132,6 +133,10 @@ function createAuthService({
     if (!email) {
       throw badRequest('A valid email is required.');
     }
+    const emailSuggestion = suggestEmailDomain(email);
+    if (emailSuggestion) {
+      throw badRequest(`Bạn có phải muốn nhập @${emailSuggestion.split('@')[1]}?`);
+    }
     if (!phone) {
       throw badRequest('A valid phone number is required.');
     }
@@ -171,6 +176,7 @@ function createAuthService({
         gender,
         skillLevel,
         favoriteSport,
+        accountStatus,
         termsAcceptedAt: new Date(now())
       });
     } catch (error) {
@@ -211,6 +217,13 @@ function createAuthService({
         403,
         'ACCOUNT_LOCKED',
         'Tài khoản của bạn đã bị khóa. Vui lòng liên hệ quản trị viên để được hỗ trợ.'
+      );
+    }
+    if (user.account_status === 'PENDING_VERIFICATION') {
+      throw createAuthError(
+        403,
+        'EMAIL_NOT_VERIFIED',
+        'Tài khoản chưa được xác minh email. Vui lòng kiểm tra hộp thư.'
       );
     }
 

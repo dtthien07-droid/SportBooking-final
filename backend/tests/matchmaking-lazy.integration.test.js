@@ -83,6 +83,10 @@ test('HTTP reads lazily transition auto-relax and waiting requests once', async 
     });
     assert.equal(registration.status, 201);
     userId = String((await registration.json()).user.id);
+    await pool.execute(
+      `UPDATE users SET account_status = 'ACTIVE', updated_at = UTC_TIMESTAMP(3) WHERE id = ?`,
+      [userId]
+    );
     const login = await requestJson(baseUrl, '/api/v1/auth/login', {
       method: 'POST',
       body: { email, password }
