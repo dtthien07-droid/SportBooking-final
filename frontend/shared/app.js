@@ -43,6 +43,7 @@
         : 'Yêu cầu chưa thể hoàn tất.');
       error.status = response.status;
       error.code = data && data.error ? data.error.code : undefined;
+      error.details = data && data.error ? data.error.details : undefined;
       throw error;
     }
     return data;
@@ -72,6 +73,33 @@
     if (target) target.textContent = message || '';
   }
 
+  function setSoftEmailSuggestion(form, suggestion) {
+    const target = form.querySelector('[data-soft-email-suggestion]');
+    if (!target) return;
+    target.replaceChildren();
+    if (!suggestion) {
+      target.hidden = true;
+      return;
+    }
+    const at = suggestion.indexOf('@');
+    const domain = suggestion.slice(at);
+    const text = document.createElement('span');
+    text.textContent = `Bạn có chắc đây là email của mình? Có thể bạn muốn nhập ${domain}.`;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = 'Thay tên miền';
+    button.addEventListener('click', () => {
+      const emailInput = form.elements.email;
+      if (emailInput) {
+        const local = String(emailInput.value).trim().toLowerCase().split('@')[0];
+        emailInput.value = `${local}${domain}`;
+        setSoftEmailSuggestion(form, null);
+      }
+    });
+    target.append(text, button);
+    target.hidden = false;
+  }
+
   function clearFieldErrors(form) {
     form.querySelectorAll('[data-field-error]').forEach((target) => {
       target.textContent = '';
@@ -95,35 +123,176 @@
     return typeof value === 'string' ? value.trim().toLowerCase() : '';
   }
 
+  function maskEmail(value) {
+    const email = normalizeEmail(value);
+    const at = email.indexOf('@');
+    if (at <= 0) return '';
+    return `${email.slice(0, 1)}***${email.slice(at)}`;
+  }
+
+  let emailConfig = {
+    commonProviders: ['gmail.com','googlemail.com','yahoo.com','yahoo.com.vn','outlook.com','hotmail.com','live.com','msn.com','icloud.com','me.com','proton.me','protonmail.com','qq.com','zoho.com'],
+    commonTlds: ['com','net','org','edu','vn','com.vn','edu.vn','gov.vn','info','io','co','me','dev','app'],
+    typoTlds: ['con','cmo','ocm','vom','xom','coom','comm','c0m','cm','om','vnn','vm'],
+    allowedDomains: ['tdtu.edu.vn','student.tdtu.edu.vn'],
+    softSuggestionProviders: ['gmail','yahoo','outlook','hotmail','icloud']
+  };
+  if (window.location && typeof setTimeout === 'function') {
+    setTimeout(() => {
+      fetch('/api/v1/auth/email-config', { credentials: 'same-origin', cache: 'no-store' })
+        .then((response) => response.ok ? response.json() : null)
+        .then((config) => { if (config) emailConfig = config; })
+        .catch(() => {});
+    }, 100);
+  }
+
   function setErrors(form, errors) {
     Object.entries(errors).forEach(([name, message]) => setFieldError(form, name, message));
   }
 
   function validateEmail(value) {
-    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value) && value.length <= 254;
+    const email = normalizeEmail(value);
+    if (email.length > 254 || (email.match(/@/g) || []).length !== 1) return false;
+    const at = email.indexOf('@');
+    const local = email.slice(0, at);
+    const domain = email.slice(at + 1);
+    if (!local || local.length > 64 || domain.length > 253) return false;
+    if (/[\s,;"'()[\]<>]/.test(email) || /\.\./.test(email)) return false;
+    if (local.startsWith('.') || local.endsWith('.') || domain.startsWith('.') || domain.endsWith('.')) return false;
+    if (!/^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+$/i.test(local)) return false;
+    const labels = domain.split('.');
+    if (labels.length < 2 || labels.some((label) => (
+      !label || label.length > 63 || !/^[a-z0-9-]+$/i.test(label)
+      || label.startsWith('-') || label.endsWith('-')
+    ))) return false;
+    const tld = labels.at(-1);
+    if (labels.length >= 3 && labels.at(-1) === labels.at(-2)) return false;
+    return tld.length >= 2 && /^[a-z]+$/i.test(tld);
   }
 
   function suggestEmailDomain(value) {
-    const suggestions = {
-      'gmai.com': 'gmail.com',
-      'gmial.com': 'gmail.com',
-      'gamil.com': 'gmail.com',
-      'gmail.con': 'gmail.com',
-      'gmail.co': 'gmail.com',
-      'hotmial.com': 'hotmail.com',
-      'hotmai.com': 'hotmail.com',
-      'yaho.com': 'yahoo.com',
-      'yahoo.con': 'yahoo.com',
-      'outlok.com': 'outlook.com',
-      'outlook.con': 'outlook.com'
-    };
+    const commonDomains = emailConfig.commonProviders;
     if (!validateEmail(value)) return null;
     const at = value.lastIndexOf('@');
-    const domain = value.slice(at + 1);
-    const suggestedDomain = suggestions[domain];
-    return suggestedDomain
-      ? `${value.slice(0, at)}@${suggestedDomain}`
-      : null;
+    const domain = value.slice(at + 1).toLowerCase();
+    if (commonDomains.includes(domain)) return null;
+    const labels = domain.split('.');
+    const inputLabel = labels[0] || '';
+    const tld = labels.at(-1);
+    if (labels.length >= 3 && labels.at(-1) === labels.at(-2)) return null;
+    if (emailConfig.typoTlds.includes(tld)) {
+      const common = commonDomains.find((item) => item.split('.')[0] === inputLabel);
+      if (common) return `${value.slice(0, at)}@${common}`;
+    }
+
+    function damerauLevenshtein(left, right) {
+      const matrix = Array.from(
+        { length: left.length + 1 },
+        () => new Array(right.length + 1).fill(0)
+      );
+      for (let i = 0; i <= left.length; i += 1) matrix[i][0] = i;
+      for (let j = 0; j <= right.length; j += 1) matrix[0][j] = j;
+      for (let i = 1; i <= left.length; i += 1) {
+        for (let j = 1; j <= right.length; j += 1) {
+          const cost = left[i - 1] === right[j - 1] ? 0 : 1;
+          matrix[i][j] = Math.min(
+            matrix[i - 1][j] + 1,
+            matrix[i][j - 1] + 1,
+            matrix[i - 1][j - 1] + cost
+          );
+          if (i > 1 && j > 1
+            && left[i - 1] === right[j - 2]
+            && left[i - 2] === right[j - 1]) {
+            matrix[i][j] = Math.min(matrix[i][j], matrix[i - 2][j - 2] + 1);
+          }
+        }
+      }
+      return matrix[left.length][right.length];
+    }
+
+    let closestDomain = null;
+    let closestDistance = Number.POSITIVE_INFINITY;
+    for (const commonDomain of commonDomains) {
+      const distance = damerauLevenshtein(domain, commonDomain);
+      if (distance < closestDistance) {
+        closestDomain = commonDomain;
+        closestDistance = distance;
+      }
+    }
+    const shortDomain = Math.max(domain.length, closestDomain.length) <= 8;
+    const commonLabel = closestDomain?.split('.')[0] || '';
+    function isSubsequence(short, long) {
+      let index = 0;
+      for (const char of long) {
+        if (char === short[index]) index += 1;
+        if (index === short.length) return true;
+      }
+      return short.length > 0 && index === short.length;
+    }
+    const subsequenceMatch = inputLabel.length >= 2 && isSubsequence(inputLabel, commonLabel);
+    const extraLabelMatch = inputLabel.includes(commonLabel) && inputLabel !== commonLabel;
+    const gluedMatch = inputLabel === `${commonLabel}${tld}`
+      || inputLabel === `${commonLabel}${labels.slice(1).join('')}`;
+    if (['lg', 'gm'].includes(inputLabel) && inputLabel.length <= 3) {
+      return null;
+    }
+
+    if (closestDistance <= (shortDomain ? 1 : 2) || subsequenceMatch || extraLabelMatch || gluedMatch) {
+      return `${value.slice(0, at)}@${closestDomain}`;
+    }
+    return null;
+  }
+
+  function suggestSoftEmailDomain(value) {
+    const email = normalizeEmail(value);
+    if (!validateEmail(email) || (email.match(/@/g) || []).length !== 1) return null;
+    const at = email.indexOf('@');
+    const domain = email.slice(at + 1);
+    if (emailConfig.commonProviders.includes(domain) || emailConfig.allowedDomains.some((allowed) => (
+      domain === allowed || domain.endsWith(`.${allowed}`)
+    ))) return null;
+    const label = domain.split('.')[0] || '';
+    if (!label || label.length > 3) return null;
+
+    function damerauLevenshtein(left, right) {
+      const matrix = Array.from({ length: left.length + 1 }, () => new Array(right.length + 1).fill(0));
+      for (let i = 0; i <= left.length; i += 1) matrix[i][0] = i;
+      for (let j = 0; j <= right.length; j += 1) matrix[0][j] = j;
+      for (let i = 1; i <= left.length; i += 1) {
+        for (let j = 1; j <= right.length; j += 1) {
+          const cost = left[i - 1] === right[j - 1] ? 0 : 1;
+          matrix[i][j] = Math.min(matrix[i - 1][j] + 1, matrix[i][j - 1] + 1, matrix[i - 1][j - 1] + cost);
+          if (i > 1 && j > 1 && left[i - 1] === right[j - 2] && left[i - 2] === right[j - 1]) {
+            matrix[i][j] = Math.min(matrix[i][j], matrix[i - 2][j - 2] + 1);
+          }
+        }
+      }
+      return matrix[left.length][right.length];
+    }
+    function isSubsequence(short, long) {
+      let index = 0;
+      for (const char of long) {
+        if (char === short[index]) index += 1;
+        if (index === short.length) return true;
+      }
+      return false;
+    }
+
+    let closest = null;
+    let closestDistance = Number.POSITIVE_INFINITY;
+    for (const provider of emailConfig.softSuggestionProviders) {
+      const distance = damerauLevenshtein(label, provider);
+      const reversed = label.split('').reverse().join('');
+      if (isSubsequence(label, provider)
+        || isSubsequence(reversed, provider)
+        || distance <= 3) {
+        if (distance < closestDistance) {
+          closest = provider;
+          closestDistance = distance;
+        }
+      }
+    }
+    return closest ? `${email.slice(0, at)}@${closest}.com` : null;
   }
 
   function validatePhone(value) {
@@ -141,7 +310,7 @@
     }
     if (!validateEmail(values.email)) errors.email = 'Vui lòng nhập email hợp lệ.';
     const emailSuggestion = suggestEmailDomain(values.email);
-    if (emailSuggestion) {
+    if (emailSuggestion && values.confirmEmailDomain !== 'on') {
       errors.email = `Bạn có phải muốn nhập ${emailSuggestion}?`;
     }
     if (!validatePhone(values.phone)) errors.phone = 'Số điện thoại cần có từ 8 đến 15 chữ số.';
@@ -319,6 +488,9 @@
       setFieldError(form, 'email', suggestion
         ? `Bạn có phải muốn nhập ${suggestion}?`
         : '');
+      setSoftEmailSuggestion(form, suggestSoftEmailDomain(normalizeEmail(emailInput.value)));
+      const confirmation = form.elements.confirmEmailDomain;
+      if (confirmation) confirmation.checked = false;
     });
     if (!window.SportBookingLegalConsent
         || typeof window.SportBookingLegalConsent.init !== 'function') {
@@ -342,7 +514,7 @@
       const button = form.querySelector('[data-submit]');
       setLoading(button, true);
       try {
-        await request(API.register, {
+        const registration = await request(API.register, {
           method: 'POST',
           body: JSON.stringify({
             fullName: values.fullName.trim(),
@@ -352,11 +524,13 @@
             gender: values.gender || null,
             favorite_sport: values.favorite_sport,
             skill_level: values.skill_level || null,
-            termsAccepted: values.termsAccepted === 'on'
+            termsAccepted: values.termsAccepted === 'on',
+            confirmEmailDomain: values.confirmEmailDomain === 'on'
           })
         });
         registrationDraft?.clear();
-        window.location.assign('/dang-nhap.html?registered=1&verify=1');
+        const masked = maskEmail(registration?.user?.email);
+        window.location.assign(`/xac-minh-email.html?pending=1&email=${encodeURIComponent(masked)}`);
       } catch (error) {
         setRegisterErrors(form, error);
         setLoading(button, false);
@@ -595,4 +769,12 @@
   } else if (page === 'profile') {
     bindProfile();
   }
+
+  window.SportBookingEmail = Object.freeze({
+    normalizeEmail,
+    validateEmail,
+    suggestEmailDomain,
+    suggestSoftEmailDomain,
+    maskEmail
+  });
 })();

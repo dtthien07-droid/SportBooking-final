@@ -1,6 +1,7 @@
 'use strict';
 
 const crypto = require('node:crypto');
+const { validateEmailAddress } = require('./email-domain.validator');
 
 function hashToken(token) {
   return crypto.createHash('sha256').update(token).digest('hex');
@@ -11,7 +12,8 @@ function createEmailVerificationService({
   mailer,
   env = process.env,
   logger = console,
-  now = () => Date.now()
+  now = () => Date.now(),
+  emailDomainValidator
 }) {
   const resendBuckets = new Map();
 
@@ -49,6 +51,17 @@ function createEmailVerificationService({
 
   async function resend(email, ip) {
     const normalized = typeof email === 'string' ? email.trim().toLowerCase() : '';
+    if (emailDomainValidator) {
+      const validated = await validateEmailAddress(normalized, { emailDomainValidator });
+      if (!validated.ok) {
+        return {
+          ok: false,
+          code: 'INVALID_EMAIL',
+          message: validated.message,
+          suggestion: validated.suggestion
+        };
+      }
+    }
     if (!normalized || !resendAllowed(`email:${normalized}`) || (ip && !resendAllowed(`ip:${ip}`))) {
       return { message: 'Nếu tài khoản tồn tại và đang chờ xác minh, chúng tôi đã gửi lại email xác minh.' };
     }

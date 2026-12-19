@@ -39,8 +39,12 @@
       const passwordConfirmation = document.getElementById('passwordConfirmation').value;
       const notice = document.getElementById('notice');
       const button = document.getElementById('submit');
-      if (password.length < 8 || password !== passwordConfirmation) {
-        notice.textContent = 'Liên kết không hợp lệ hoặc đã hết hạn';
+      if (password.length < 8) {
+        notice.textContent = 'Mật khẩu phải có ít nhất 8 ký tự';
+        return;
+      }
+      if (password !== passwordConfirmation) {
+        notice.textContent = 'Mật khẩu nhập lại không khớp';
         return;
       }
       const token = new URLSearchParams(window.location.search).get('token');

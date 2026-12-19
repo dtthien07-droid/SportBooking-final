@@ -66,6 +66,38 @@ function createUserRepository(pool) {
       return result.insertId;
     },
 
+    async updatePendingUser(id, {
+      fullName,
+      email,
+      passwordHash,
+      phone = null,
+      gender = null,
+      skillLevel = null,
+      favoriteSport = null,
+      termsAcceptedAt
+    }) {
+      const [result] = await pool.execute(
+        `UPDATE users
+         SET full_name = ?, email = ?, password_hash = ?, phone = ?, gender = ?,
+             skill_level = ?, favorite_sport = ?, account_status = 'PENDING_VERIFICATION',
+             terms_accepted_at = ?, updated_at = UTC_TIMESTAMP(3)
+         WHERE id = ? AND account_status = 'PENDING_VERIFICATION'`,
+        [fullName, email, passwordHash, phone, gender, skillLevel, favoriteSport,
+          termsAcceptedAt, id]
+      );
+      return result.affectedRows;
+    },
+
+    async cleanupExpiredPending(days = 7) {
+      const [result] = await pool.execute(
+        `DELETE FROM users
+         WHERE account_status = 'PENDING_VERIFICATION'
+           AND created_at < DATE_SUB(UTC_TIMESTAMP(3), INTERVAL ? DAY)`,
+        [days]
+      );
+      return result.affectedRows;
+    },
+
     async recordFailedLogin(email) {
       const [result] = await pool.execute(
         `UPDATE users
@@ -131,6 +163,16 @@ function createUserRepository(pool) {
              updated_at = UTC_TIMESTAMP(3)
          WHERE id = ?`,
         [passwordHash, id]
+      );
+      return result.affectedRows;
+    },
+
+    async updatePendingEmail(id, email) {
+      const [result] = await pool.execute(
+        `UPDATE users
+         SET email = ?, updated_at = UTC_TIMESTAMP(3)
+         WHERE id = ? AND account_status = 'PENDING_VERIFICATION'`,
+        [email, id]
       );
       return result.affectedRows;
     },

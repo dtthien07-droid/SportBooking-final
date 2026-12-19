@@ -57,21 +57,32 @@ function createPasswordResetRepository(pool) {
       try {
         await connection.beginTransaction();
         const [rows] = await connection.execute(
-          `SELECT t.id, t.user_id
+          `SELECT t.id, t.user_id, t.used_at,
+                  t.expires_at > UTC_TIMESTAMP(3) AS is_unexpired,
+                  u.account_status
            FROM password_reset_tokens AS t
            INNER JOIN users AS u ON u.id = t.user_id
            WHERE t.token_hash = ?
-             AND t.used_at IS NULL
-             AND t.expires_at > UTC_TIMESTAMP(3)
-             AND u.account_status = 'ACTIVE'
            LIMIT 1`,
           [tokenHash]
         );
         if (!rows[0]) {
           await connection.rollback();
-          return null;
+          return { status: 'INVALID' };
         }
         const token = rows[0];
+        if (token.used_at !== null) {
+          await connection.rollback();
+          return { status: 'USED' };
+        }
+        if (token.account_status !== 'ACTIVE') {
+          await connection.rollback();
+          return { status: 'INVALID' };
+        }
+        if (!token.is_unexpired) {
+          await connection.rollback();
+          return { status: 'EXPIRED' };
+        }
         await connection.execute(
           `UPDATE users
            SET password_hash = ?, failed_login_count = 0, login_locked_until = NULL,
@@ -98,7 +109,7 @@ function createPasswordResetRepository(pool) {
           [token.user_id]
         );
         await connection.commit();
-        return token.user_id;
+        return { status: 'VALID', userId: token.user_id };
       } catch (error) {
         await connection.rollback();
         throw error;

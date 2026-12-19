@@ -15,7 +15,11 @@
     input { width: 100%; height: 48px; border: 1px solid #bdcaba; border-radius: 12px; padding: 0 14px; box-sizing: border-box; }
     button { width: 100%; height: 48px; margin-top: 16px; border: 0; border-radius: 12px; background: #006b2c; color: #fff; font-weight: 700; cursor: pointer; }
     button:disabled { opacity: .65; cursor: wait; }
-    .notice { min-height: 24px; margin-top: 16px; }
+    .notice { min-height: 24px; margin-top: 16px; color: #006b2c; }
+    .notice[data-kind="error"] { color: #93000a; }
+    .email-error { min-height: 20px; margin: 6px 0 0; color: #ba1a1a; font-size: 0.875rem; line-height: 1.25rem; }
+    .soft-email-suggestion { color: #a15c00; min-height: 20px; margin: 6px 0 0; font-size: 0.875rem; }
+    .soft-email-suggestion button { margin-left: 4px; border: 0; background: transparent; color: #006b2c; text-decoration: underline; cursor: pointer; }
     a { color: #006b2c; }
   </style>
 </head>
@@ -26,7 +30,9 @@
       <p>Nhập email đã đăng ký để nhận hướng dẫn đặt lại mật khẩu.</p>
       <form id="forgotForm" novalidate>
         <label for="email">Email</label>
-        <input id="email" name="email" type="email" autocomplete="email" maxlength="254" required>
+        <input id="email" name="email" type="email" autocomplete="email" maxlength="254" aria-describedby="emailError" required>
+        <p class="email-error" id="emailError" role="alert"></p>
+        <div class="soft-email-suggestion" id="softEmailSuggestion" hidden></div>
         <button type="submit" id="submit">Gửi hướng dẫn</button>
       </form>
       <p class="notice" id="notice" role="status" aria-live="polite"></p>
@@ -34,25 +40,81 @@
     </section>
   </main>
   <script>
+    const forgotEmailInput = document.getElementById('email');
+    const forgotSoftSuggestion = document.getElementById('softEmailSuggestion');
+    forgotEmailInput.addEventListener('input', () => {
+      const emailHelper = window.SportBookingEmail;
+      if (!emailHelper) {
+        forgotSoftSuggestion.hidden = true;
+        return;
+      }
+      const suggestion = emailHelper.suggestSoftEmailDomain(emailHelper.normalizeEmail(forgotEmailInput.value));
+      forgotSoftSuggestion.replaceChildren();
+      if (!suggestion) {
+        forgotSoftSuggestion.hidden = true;
+        return;
+      }
+      const at = suggestion.indexOf('@');
+      const text = document.createElement('span');
+      text.textContent = `Bạn có chắc đây là email của mình? Có thể bạn muốn nhập @${suggestion.slice(at + 1)}.`;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = 'Thay tên miền';
+      button.addEventListener('click', () => {
+        forgotEmailInput.value = suggestion;
+        forgotSoftSuggestion.hidden = true;
+        forgotSoftSuggestion.replaceChildren();
+      });
+      forgotSoftSuggestion.append(text, button);
+      forgotSoftSuggestion.hidden = false;
+    });
     document.getElementById('forgotForm').addEventListener('submit', async (event) => {
       event.preventDefault();
       const button = document.getElementById('submit');
       const notice = document.getElementById('notice');
+      const emailInput = document.getElementById('email');
+      const emailError = document.getElementById('emailError');
+      const softEmailSuggestion = document.getElementById('softEmailSuggestion');
+      const genericMessage = 'Nếu email này đã đăng ký trên hệ thống, chúng tôi đã gửi hướng dẫn đặt lại mật khẩu. Vui lòng kiểm tra hộp thư đến và cả mục thư rác (Spam). Chỉ email đã đăng ký trên SportBooking mới nhận được thư.';
+      const email = emailInput.value;
+      const emailHelper = window.SportBookingEmail;
+      const normalizedEmail = emailHelper.normalizeEmail(email);
+      const suggestion = emailHelper.suggestEmailDomain(normalizedEmail);
+      emailError.textContent = '';
+      notice.textContent = '';
+      notice.removeAttribute('data-kind');
+      emailInput.removeAttribute('aria-invalid');
+      if (!normalizedEmail || !emailHelper.validateEmail(normalizedEmail)) {
+        emailError.textContent = suggestion
+          ? `Email không hợp lệ. Bạn có phải muốn nhập ${suggestion}?`
+          : 'Email không hợp lệ.';
+        emailInput.setAttribute('aria-invalid', 'true');
+        return;
+      }
       button.disabled = true;
       try {
         const response = await fetch('/api/v1/auth/forgot-password', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email: document.getElementById('email').value })
+          body: JSON.stringify({ email: normalizedEmail })
         });
         const result = await response.json();
-        notice.textContent = result.message || 'Nếu email tồn tại, chúng tôi đã gửi hướng dẫn';
+        if (!response.ok) {
+          emailError.textContent = result.suggestion
+            ? `${result.message} Bạn có phải muốn nhập ${result.suggestion}?`
+            : result.message || 'Email không hợp lệ.';
+          emailInput.setAttribute('aria-invalid', 'true');
+          return;
+        }
+        notice.textContent = result.message || genericMessage;
       } catch (_) {
-        notice.textContent = 'Nếu email tồn tại, chúng tôi đã gửi hướng dẫn';
+        notice.textContent = 'Không thể gửi yêu cầu lúc này. Vui lòng thử lại.';
+        notice.dataset.kind = 'error';
       } finally {
         button.disabled = false;
       }
     });
   </script>
+  <script src="/shared/app.js" defer></script>
 </body>
 </html>

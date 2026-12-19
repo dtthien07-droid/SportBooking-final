@@ -1,0 +1,59 @@
+{
+  "commonProviders": [
+    "gmail.com",
+    "googlemail.com",
+    "yahoo.com",
+    "yahoo.com.vn",
+    "outlook.com",
+    "hotmail.com",
+    "live.com",
+    "msn.com",
+    "icloud.com",
+    "me.com",
+    "proton.me",
+    "protonmail.com",
+    "qq.com",
+    "zoho.com"
+  ],
+  "commonTlds": [
+    "com",
+    "net",
+    "org",
+    "edu",
+    "vn",
+    "com.vn",
+    "edu.vn",
+    "gov.vn",
+    "info",
+    "io",
+    "co",
+    "me",
+    "dev",
+    "app"
+  ],
+  "typoTlds": [
+    "con",
+    "cmo",
+    "ocm",
+    "vom",
+    "xom",
+    "coom",
+    "comm",
+    "c0m",
+    "cm",
+    "om",
+    "vnn",
+    "vm"
+  ],
+  "allowedDomains": [
+    "tdtu.edu.vn",
+    "student.tdtu.edu.vn"
+  ],
+  "softSuggestionProviders": [
+    "gmail",
+    "yahoo",
+    "outlook",
+    "hotmail",
+    "icloud"
+  ]
+}

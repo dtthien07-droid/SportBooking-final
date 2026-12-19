@@ -54,6 +54,13 @@ app.locals.matchmakingService.checkSchema()
     }
   });
 const expiryTimer = setInterval(() => {
+  app.locals.userRepository.cleanupExpiredPending(7)
+    .then((count) => {
+      if (count > 0) console.info(`[Pending Account Cleanup] removed=${count}`);
+    })
+    .catch((error) => {
+      console.error('[Pending Account Cleanup] Failed.');
+    });
   app.locals.bookingsService.releaseExpiredBookings().catch((error) => {
     if (!logDatabaseError(error, {
       module: 'bookings',

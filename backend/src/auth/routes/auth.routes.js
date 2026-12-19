@@ -12,9 +12,23 @@ function createAuthRouter({
   emailVerificationService,
   requireAuth,
   cookieName,
-  matchmakingEnabled = false
+  matchmakingEnabled = false,
+  userRepository,
+  emailDomainValidator
 }) {
   const router = express.Router();
+
+  router.get('/email-config', (request, response) => {
+    const emailConfig = require('../../config/email-domains.json');
+    response.set('Cache-Control', 'public, max-age=300');
+    response.json({
+      commonProviders: emailConfig.commonProviders,
+      commonTlds: emailConfig.commonTlds,
+      typoTlds: emailConfig.typoTlds,
+      allowedDomains: emailConfig.allowedDomains,
+      softSuggestionProviders: emailConfig.softSuggestionProviders
+    });
+  });
 
   router.post('/register', async (request, response) => {
     const user = await authService.register(request.body);
@@ -61,7 +75,7 @@ function createAuthRouter({
       email: request.body?.email,
       ip
     });
-    response.status(200).json(result);
+    response.status(result.code === 'INVALID_EMAIL' ? 400 : 200).json(result);
   });
 
   router.post('/reset-password', async (request, response) => {
@@ -72,7 +86,7 @@ function createAuthRouter({
     });
     response.status(result.ok ? 200 : 400).json(result.ok
       ? { message: 'Đặt lại mật khẩu thành công.' }
-      : { message: result.message });
+      : { code: result.code, message: result.message });
   });
 
   router.get('/verify-email', async (request, response) => {
@@ -90,7 +104,48 @@ function createAuthRouter({
       ? forwardedFor.split(',')[0].trim()
       : request.ip;
     const result = await emailVerificationService.resend(request.body?.email, ip);
-    response.status(200).json(result);
+    response.status(result.code === 'INVALID_EMAIL' ? 400 : 200).json(result);
+  });
+
+  router.post('/change-pending-email', async (request, response) => {
+    const email = typeof request.body?.email === 'string'
+      ? request.body.email.trim().toLowerCase()
+      : '';
+    const previousEmail = typeof request.body?.previousEmail === 'string'
+      ? request.body.previousEmail.trim().toLowerCase()
+      : '';
+    if (!emailDomainValidator || !userRepository) {
+      return response.status(400).json({ code: 'INVALID_EMAIL', message: 'Email không hợp lệ.' });
+    }
+    const { validateEmailAddress, maskEmail } = require('../email-domain.validator');
+    const validated = await validateEmailAddress(email, {
+      confirmEmailDomain: request.body?.confirmEmailDomain === true,
+      emailDomainValidator
+    });
+    if (!validated.ok) {
+      return response.status(400).json({
+        code: 'INVALID_EMAIL',
+        message: validated.message,
+        suggestion: validated.suggestion
+      });
+    }
+    const pending = await userRepository.findByEmail(previousEmail);
+    if (!pending || pending.account_status !== 'PENDING_VERIFICATION') {
+      return response.status(200).json({ message: 'Nếu email cũ thuộc tài khoản chờ xác minh, email mới đã được gửi xác minh.', emailMasked: undefined });
+    }
+    const existing = await userRepository.findByEmail(email);
+    if (existing && existing.id !== pending.id) {
+      return response.status(409).json({ code: 'ACCOUNT_CONFLICT', message: 'Email đã được sử dụng.' });
+    }
+    const affected = await userRepository.updatePendingEmail(pending.id, email);
+    if (!affected) {
+      return response.status(409).json({ code: 'EMAIL_NOT_PENDING', message: 'Tài khoản không còn chờ xác minh.' });
+    }
+    await emailVerificationService.createAndSend({ userId: pending.id, email });
+    return response.status(200).json({
+      message: 'Email xác minh mới đã được gửi.',
+      emailMasked: maskEmail(email)
+    });
   });
 
   return router;

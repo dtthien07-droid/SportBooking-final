@@ -68,6 +68,8 @@
 .auth-notice { margin: 0 0 1rem; padding: .75rem 1rem; border-radius: .75rem; background: #ffdad6; color: #93000a; }
 .auth-notice[data-kind="success"] { background: #dcfce7; color: #166534; }
 .auth-field-error { min-height: 1rem; color: #ba1a1a; font-size: .75rem; line-height: 1rem; }
+.soft-email-suggestion { color: #a15c00; font-size: .75rem; line-height: 1.25rem; }
+.soft-email-suggestion button { margin-left: .25rem; color: #006b2c; text-decoration: underline; font-weight: 700; }
 </style>    <script src="/shared/icons.js"></script>
 </head>
 
@@ -170,6 +172,11 @@
                                             <input class="w-full pl-10 pr-4 py-3 rounded-xl bg-surface-container-low text-on-surface text-sm placeholder:text-gray-400 border border-transparent focus:border-primary focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary/20 transition-all shadow-sm" id="register-email" name="email" aria-describedby="register-email-error" placeholder="VD: tuananh.sport@gmail.com" required type="email" maxlength="254" autocomplete="email">
                                         </div>
 <p class="auth-field-error" id="register-email-error" data-field-error="email"></p>
+                                        <div class="soft-email-suggestion" data-soft-email-suggestion hidden></div>
+                                        <label class="inline-flex items-center gap-2 text-sm text-on-surface-variant">
+                                            <input name="confirmEmailDomain" type="checkbox" class="h-4 w-4 accent-primary">
+                                            <span>Tôi chắc chắn email này đúng</span>
+                                        </label>
                                     </div>
 
                                     <!-- Mật khẩu -->

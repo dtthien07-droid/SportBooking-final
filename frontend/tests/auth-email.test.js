@@ -111,3 +111,83 @@ test('registration normalizes email before client validation and API submission'
   assert.equal(payload.skill_level, null);
   assert.equal(fields.email.value, 'user@example.test');
 });
+
+test('frontend email domain helper detects near misspellings and preserves valid domains', () => {
+  const document = {
+    body: { dataset: { page: 'test' } },
+    querySelector() { return null; },
+    querySelectorAll() { return []; }
+  };
+  const window = {};
+  vm.runInNewContext(fs.readFileSync(appPath, 'utf8'), {
+    document,
+    window,
+    FormData,
+    TextEncoder,
+    URL,
+    URLSearchParams,
+    fetch: async () => ({})
+  });
+
+  const suggest = window.SportBookingEmail.suggestEmailDomain;
+  assert.equal(suggest('dtthien07@gail.com'), 'dtthien07@gmail.com');
+  assert.equal(suggest('user@gmial.com'), 'user@gmail.com');
+  assert.equal(suggest('user@gmai.com'), 'user@gmail.com');
+  assert.equal(suggest('user@gnail.com'), 'user@gmail.com');
+  assert.equal(suggest('user@gmail.co'), 'user@gmail.com');
+  assert.equal(suggest('user@hotmal.com'), 'user@hotmail.com');
+  assert.equal(suggest('user@gmail.com'), null);
+  assert.equal(suggest('user@outlook.com'), null);
+  assert.equal(suggest('user@student.tdtu.edu.vn'), null);
+});
+
+test('frontend email helper covers syntax and provider typo table', () => {
+  const document = {
+    body: { dataset: { page: 'test' } },
+    querySelector() { return null; },
+    querySelectorAll() { return []; }
+  };
+  const window = {};
+  vm.runInNewContext(fs.readFileSync(appPath, 'utf8'), {
+    document, window, FormData, TextEncoder, URL, URLSearchParams,
+    fetch: async () => ({ ok: false })
+  });
+  const email = window.SportBookingEmail;
+  for (const value of [
+    'gl.com', 'gil.com', 'gail.com', 'gmil.com', 'gmai.com', 'gmial.com',
+    'gnail.com', 'gmaill.com', 'gmail.co', 'gmail.con', 'gmail.cm',
+    'gmail.comm', 'gmail.com.com', 'gmailcom', 'gmail,com', 'a@@gmail.com',
+    'a b@gmail.com', 'a@gmail', 'a@.com', 'a@gmail..com'
+  ]) {
+    assert.equal(email.validateEmail(value), false, value);
+  }
+  for (const value of [
+    'user@gmail.com',
+    'user@outlook.com',
+    'user@yahoo.com.vn',
+    'user@hotmail.com',
+    'ten.ho+tag@gmail.com',
+    'user@student.tdtu.edu.vn'
+  ]) {
+    assert.equal(email.validateEmail(value), true, value);
+  }
+});
+
+test('frontend soft domain helper suggests short provider lookalikes without blocking', () => {
+  const document = {
+    body: { dataset: { page: 'test' } },
+    querySelector() { return null; },
+    querySelectorAll() { return []; }
+  };
+  const window = {};
+  vm.runInNewContext(fs.readFileSync(appPath, 'utf8'), {
+    document, window, FormData, TextEncoder, URL, URLSearchParams,
+    fetch: async () => ({ ok: false })
+  });
+  const email = window.SportBookingEmail;
+  assert.equal(email.suggestSoftEmailDomain('user@lg.com'), 'user@gmail.com');
+  assert.equal(email.suggestSoftEmailDomain('user@gm.com.vn'), 'user@gmail.com');
+  assert.equal(email.suggestSoftEmailDomain('user@gmail.com'), null);
+  assert.equal(email.suggestSoftEmailDomain('user@outlook.com'), null);
+  assert.equal(email.suggestSoftEmailDomain('user@student.tdtu.edu.vn'), null);
+});

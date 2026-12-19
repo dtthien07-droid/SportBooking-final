@@ -37,6 +37,8 @@ test('password reset tokens are hashed and reset invalidates old tokens and sess
     const rawNew = crypto.randomBytes(32).toString('base64url');
     await repository.createToken(userId, hashToken(rawOld), new Date(Date.now() + 30 * 60 * 1000));
     await repository.createToken(userId, hashToken(rawNew), new Date(Date.now() + 30 * 60 * 1000));
+    const oldHash = await hashPassword('OldToken123');
+    assert.deepEqual(await repository.resetPassword(hashToken(rawOld), oldHash), { status: 'USED' });
 
     const rawExpired = crypto.randomBytes(32).toString('base64url');
     await pool.execute(
@@ -46,7 +48,7 @@ test('password reset tokens are hashed and reset invalidates old tokens and sess
       [userId, hashToken(rawExpired)]
     );
     const expiredNewHash = await hashPassword('Expired123');
-    assert.equal(await repository.resetPassword(hashToken(rawExpired), expiredNewHash), null);
+    assert.deepEqual(await repository.resetPassword(hashToken(rawExpired), expiredNewHash), { status: 'EXPIRED' });
 
     const [stored] = await pool.execute(
       `SELECT token_hash, used_at
@@ -69,9 +71,10 @@ test('password reset tokens are hashed and reset invalidates old tokens and sess
     );
 
     const newHash = await hashPassword('Changed123');
-    const resetUserId = await repository.resetPassword(hashToken(rawNew), newHash);
-    assert.equal(resetUserId, userId);
-    assert.equal(await repository.resetPassword(hashToken(rawNew), newHash), null);
+    const resetResult = await repository.resetPassword(hashToken(rawNew), newHash);
+    assert.equal(resetResult.status, 'VALID');
+    assert.equal(resetResult.userId, userId);
+    assert.deepEqual(await repository.resetPassword(hashToken(rawNew), newHash), { status: 'USED' });
 
     const [userRows] = await pool.execute(
       'SELECT password_hash FROM users WHERE id = ?',

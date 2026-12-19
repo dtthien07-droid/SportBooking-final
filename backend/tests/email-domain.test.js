@@ -99,9 +99,62 @@ test('email domain validation fails open for transient DNS errors and timeout', 
 });
 
 test('common misspelled domains return a Gmail-style correction', () => {
+  assert.equal(suggestEmailDomain('User@GIL.COM'), 'user@gmail.com');
   assert.equal(suggestEmailDomain('  User@GMAI.COM  '), 'user@gmail.com');
   assert.equal(suggestEmailDomain('user@gmial.com'), 'user@gmail.com');
   assert.equal(suggestEmailDomain('user@gmail.con'), 'user@gmail.com');
   assert.equal(suggestEmailDomain('user@hotmial.com'), 'user@hotmail.com');
   assert.equal(suggestEmailDomain('user@gmail.com'), null);
+});
+
+test('near misspellings are detected with Damerau-Levenshtein', () => {
+  assert.equal(suggestEmailDomain('dtthien07@gail.com'), 'dtthien07@gmail.com');
+  assert.equal(suggestEmailDomain('user@gnail.com'), 'user@gmail.com');
+  assert.equal(suggestEmailDomain('user@gmail.co'), 'user@gmail.com');
+  assert.equal(suggestEmailDomain('user@hotmal.com'), 'user@hotmail.com');
+  assert.equal(suggestEmailDomain('user@outlok.com'), 'user@outlook.com');
+  assert.equal(suggestEmailDomain('user@gmail.com'), null);
+  assert.equal(suggestEmailDomain('user@outlook.com'), null);
+  assert.equal(suggestEmailDomain('user@student.tdtu.edu.vn'), null);
+  assert.equal(suggestEmailDomain('user@company.example'), null);
+});
+
+test('email validation table covers typo, syntax and repeated TLD cases', async () => {
+  const dns = async () => true;
+  const typoDomains = [
+    'gl.com', 'gil.com', 'gail.com', 'gmil.com', 'gmai.com', 'gmial.com',
+    'gnail.com', 'gmaill.com', 'gmail.co', 'gmail.con', 'gmail.cm',
+    'gmail.comm', 'gmail.com.com', 'gmailcom', 'gmail,com', 'a@@gmail.com',
+    'a b@gmail.com', 'a@gmail', 'a@.com', 'a@gmail..com', 'hotmal.com',
+    'yaho.com', 'outlok.com', 'iclod.com'
+  ];
+  for (const email of typoDomains) {
+    const { validateEmailAddress } = require('../src/auth/email-domain.validator');
+    const result = await validateEmailAddress(email, { emailDomainValidator: dns });
+    assert.equal(result.ok, false, email);
+  }
+
+  for (const email of [
+    'gmail.com',
+    'outlook.com',
+    'yahoo.com.vn',
+    'hotmail.com',
+    'ten.ho+tag@gmail.com'
+  ]) {
+    assert.equal(suggestEmailDomain(email), null);
+  }
+});
+
+test('soft domain suggestions do not block and honor allowed domains', async () => {
+  const { suggestSoftEmailDomain, validateEmailAddress } = require('../src/auth/email-domain.validator');
+  assert.equal(suggestSoftEmailDomain('user@lg.com'), 'user@gmail.com');
+  assert.equal(suggestSoftEmailDomain('user@gm.com.vn'), 'user@gmail.com');
+  assert.equal(suggestSoftEmailDomain('user@gmail.com'), null);
+  assert.equal(suggestSoftEmailDomain('user@outlook.com'), null);
+  assert.equal(suggestSoftEmailDomain('user@student.tdtu.edu.vn'), null);
+  const result = await validateEmailAddress('user@lg.com', {
+    emailDomainValidator: async () => true
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.softSuggestion, 'user@gmail.com');
 });

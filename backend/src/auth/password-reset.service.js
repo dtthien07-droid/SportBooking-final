@@ -2,9 +2,19 @@
 
 const crypto = require('node:crypto');
 const passwordHelper = require('./password.helper');
+const {
+  suggestEmailDomain,
+  validateEmailAddress
+} = require('./email-domain.validator');
 
-const GENERIC_REQUEST_MESSAGE = 'Nếu email tồn tại, chúng tôi đã gửi hướng dẫn';
+const GENERIC_REQUEST_MESSAGE = 'Nếu email này đã đăng ký trên hệ thống, chúng tôi đã gửi hướng dẫn đặt lại mật khẩu. Vui lòng kiểm tra hộp thư đến và cả mục thư rác (Spam). Chỉ email đã đăng ký trên SportBooking mới nhận được thư.';
+const INVALID_EMAIL_MESSAGE = 'Email không hợp lệ.';
 const INVALID_RESET_MESSAGE = 'Liên kết không hợp lệ hoặc đã hết hạn';
+const USED_RESET_MESSAGE = 'Liên kết đặt lại mật khẩu đã được sử dụng';
+const EXPIRED_RESET_MESSAGE = 'Liên kết đặt lại mật khẩu đã hết hạn';
+const PASSWORD_LENGTH_MESSAGE = 'Mật khẩu phải có ít nhất 8 ký tự';
+const PASSWORD_MATCH_MESSAGE = 'Mật khẩu nhập lại không khớp';
+const PASSWORD_LENGTH_BYTES_MESSAGE = 'Mật khẩu vượt quá độ dài cho phép';
 
 function normalizeEmail(value) {
   if (typeof value !== 'string') return null;
@@ -39,6 +49,18 @@ function escapeText(value) {
   return String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;');
 }
 
+function buildResetLink(appBaseUrl, rawToken) {
+  const normalizedBaseUrl = String(appBaseUrl || '').trim().replace(/\/+$/, '');
+  if (!/^https?:\/\//i.test(normalizedBaseUrl)) return null;
+  try {
+    const url = new URL(normalizedBaseUrl);
+    if (url.username || url.password || url.search || url.hash) return null;
+  } catch (_) {
+    return null;
+  }
+  return `${normalizedBaseUrl}/dat-lai-mat-khau.html?token=${encodeURIComponent(rawToken)}`;
+}
+
 function createPasswordResetService({
   repository,
   mailer,
@@ -46,13 +68,35 @@ function createPasswordResetService({
   logger = console,
   now = () => Date.now(),
   passwords = passwordHelper,
-  sleep = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds))
+  sleep = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds)),
+  emailDomainValidator
 }) {
   const limiter = createRateLimiter();
 
   async function requestReset({ email, ip }) {
     const started = now();
     const normalizedEmail = normalizeEmail(email);
+    const rawEmail = typeof email === 'string' ? email : '';
+    const suggestion = suggestEmailDomain(rawEmail);
+    if (!normalizedEmail || suggestion) {
+      return {
+        ok: false,
+        code: 'INVALID_EMAIL',
+        message: INVALID_EMAIL_MESSAGE,
+        suggestion
+      };
+    }
+    if (emailDomainValidator) {
+      const validated = await validateEmailAddress(normalizedEmail, { emailDomainValidator });
+      if (!validated.ok) {
+        return {
+          ok: false,
+          code: 'INVALID_EMAIL',
+          message: validated.message,
+          suggestion: validated.suggestion
+        };
+      }
+    }
     const emailAllowed = normalizedEmail
       ? limiter.allow(`email:${normalizedEmail}`)
       : true;
@@ -87,27 +131,30 @@ function createPasswordResetService({
           await sleep(Math.max(0, 300 - (now() - started)));
           return { message: GENERIC_REQUEST_MESSAGE };
         }
-        const appBaseUrl = String(env.APP_BASE_URL || '').replace(/\/+$/, '');
-        const link = `${appBaseUrl}/dat-lai-mat-khau.html?token=${encodeURIComponent(rawToken)}`;
-
-        if (String(env.RESET_PASSWORD_MODE || '').toLowerCase() === 'demo') {
-          if (env.NODE_ENV === 'production'
-              && String(env.ALLOW_RESET_PASSWORD_DEMO_IN_PRODUCTION || '').toLowerCase() !== 'true') {
-            logger.error('[Password Reset] Demo mode is blocked in production.');
-          } else {
-            logger.info('[Password Reset] branch=demo-link-generated');
-          }
+        const link = buildResetLink(env.APP_BASE_URL, rawToken);
+        if (!link) {
+          logger.error('[Password Reset] branch=invalid-app-base-url');
         } else {
-          try {
-            await mailer.sendMail({
-              to: normalizedEmail,
-              subject: 'Đặt lại mật khẩu SportBooking',
-              text: `Bạn đã yêu cầu đặt lại mật khẩu. Mở liên kết sau trong 30 phút: ${link}`,
-              html: `<p>Bạn đã yêu cầu đặt lại mật khẩu.</p><p><a href="${escapeText(link)}">Đặt lại mật khẩu</a></p><p>Liên kết hết hạn sau 30 phút.</p>`
-            });
-            logger.info('[Password Reset] branch=mail-send-success');
-          } catch (error) {
-            logger.error(`[Password Reset] branch=send-mail-error code=${error.message}`);
+
+          if (String(env.RESET_PASSWORD_MODE || '').toLowerCase() === 'demo') {
+            if (env.NODE_ENV === 'production'
+                && String(env.ALLOW_RESET_PASSWORD_DEMO_IN_PRODUCTION || '').toLowerCase() !== 'true') {
+              logger.error('[Password Reset] Demo mode is blocked in production.');
+            } else {
+              logger.info('[Password Reset] branch=demo-link-generated');
+            }
+          } else {
+            try {
+              await mailer.sendMail({
+                to: normalizedEmail,
+                subject: 'Đặt lại mật khẩu SportBooking',
+                text: `Bạn đã yêu cầu đặt lại mật khẩu. Mở liên kết sau trong 30 phút.`,
+                html: `<p>Bạn đã yêu cầu đặt lại mật khẩu.</p><p><a href="${escapeText(link)}">Đặt lại mật khẩu</a></p><p>Liên kết hết hạn sau 30 phút.</p>`
+              });
+              logger.info('[Password Reset] branch=mail-send-success');
+            } catch (error) {
+              logger.error('[Password Reset] branch=send-mail-error');
+            }
           }
         }
       }
@@ -119,24 +166,43 @@ function createPasswordResetService({
   }
 
   async function resetPassword({ token, password, passwordConfirmation }) {
-    if (typeof password !== 'string'
-        || password.length < 8
-        || password !== passwordConfirmation
-        || Buffer.byteLength(password, 'utf8') > 72) {
-      return { ok: false, message: INVALID_RESET_MESSAGE };
+    if (typeof password !== 'string' || password.length < 8) {
+      return { ok: false, code: 'PASSWORD_LENGTH', message: PASSWORD_LENGTH_MESSAGE };
+    }
+    if (password !== passwordConfirmation) {
+      return { ok: false, code: 'PASSWORD_MATCH', message: PASSWORD_MATCH_MESSAGE };
+    }
+    if (Buffer.byteLength(password, 'utf8') > 72) {
+      return { ok: false, code: 'PASSWORD_LENGTH_BYTES', message: PASSWORD_LENGTH_BYTES_MESSAGE };
     }
     if (typeof token !== 'string' || token.length === 0) {
-      return { ok: false, message: INVALID_RESET_MESSAGE };
+      return { ok: false, code: 'TOKEN_INVALID', message: INVALID_RESET_MESSAGE };
     }
     const tokenHash = hashToken(token);
     let passwordHash;
     try {
       passwordHash = await passwords.hashPassword(password);
     } catch (error) {
-      return { ok: false, message: INVALID_RESET_MESSAGE };
+      return { ok: false, code: 'PASSWORD_INVALID', message: PASSWORD_LENGTH_BYTES_MESSAGE };
     }
-    const userId = await repository.resetPassword(tokenHash, passwordHash);
-    if (!userId) return { ok: false, message: INVALID_RESET_MESSAGE };
+    const resetResult = await repository.resetPassword(tokenHash, passwordHash);
+    const status = typeof resetResult === 'object' && resetResult
+      ? resetResult.status
+      : resetResult
+        ? 'VALID'
+        : 'INVALID';
+    const userId = typeof resetResult === 'object' && resetResult
+      ? resetResult.userId
+      : resetResult;
+    if (status === 'USED') {
+      return { ok: false, code: 'TOKEN_USED', message: USED_RESET_MESSAGE };
+    }
+    if (status === 'EXPIRED') {
+      return { ok: false, code: 'TOKEN_EXPIRED', message: EXPIRED_RESET_MESSAGE };
+    }
+    if (status !== 'VALID' || !userId) {
+      return { ok: false, code: 'TOKEN_INVALID', message: INVALID_RESET_MESSAGE };
+    }
 
     const user = typeof repository.findUserById === 'function'
       ? await repository.findUserById(userId)
@@ -161,9 +227,16 @@ function createPasswordResetService({
 
 module.exports = {
   GENERIC_REQUEST_MESSAGE,
+  INVALID_EMAIL_MESSAGE,
   INVALID_RESET_MESSAGE,
+  USED_RESET_MESSAGE,
+  EXPIRED_RESET_MESSAGE,
+  PASSWORD_LENGTH_MESSAGE,
+  PASSWORD_MATCH_MESSAGE,
+  PASSWORD_LENGTH_BYTES_MESSAGE,
   createPasswordResetService,
   createRateLimiter,
   hashToken,
+  buildResetLink,
   normalizeEmail
 };

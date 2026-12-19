@@ -10,7 +10,15 @@ const {
   createPasswordResetService,
   createRateLimiter,
   hashToken,
-  GENERIC_REQUEST_MESSAGE
+  buildResetLink,
+  GENERIC_REQUEST_MESSAGE,
+  INVALID_EMAIL_MESSAGE,
+  INVALID_RESET_MESSAGE,
+  USED_RESET_MESSAGE,
+  EXPIRED_RESET_MESSAGE,
+  PASSWORD_LENGTH_MESSAGE,
+  PASSWORD_MATCH_MESSAGE,
+  PASSWORD_LENGTH_BYTES_MESSAGE
 } = require('../src/auth/password-reset.service');
 const {
   createGmailMailer,
@@ -71,7 +79,83 @@ test('password reset generic response and 32-byte token hash', async () => {
   assert.ok(sent.html.includes('/dat-lai-mat-khau.html?token='));
 });
 
-test('password reset invalid, reused and expired tokens share one response', async () => {
+test('forgot password rejects invalid email and misspelled domains without lookup or mail', async () => {
+  let lookedUp = false;
+  let sent = false;
+  const service = createPasswordResetService({
+    repository: {
+      async findUserByEmail() {
+        lookedUp = true;
+        return { id: 12, account_status: 'ACTIVE' };
+      }
+    },
+    mailer: { async sendMail() { sent = true; } },
+    sleep: async () => {}
+  });
+
+  for (const email of ['not-an-email', 'user@gil.com', 'user@gmai.com', 'user@gmial.com', 'user@gmail.con']) {
+    const result = await service.requestReset({ email, ip: '127.0.0.1' });
+    assert.equal(result.code, 'INVALID_EMAIL');
+    assert.equal(result.message, INVALID_EMAIL_MESSAGE);
+  }
+  assert.equal(lookedUp, false);
+  assert.equal(sent, false);
+});
+
+test('forgot password rejects all near misspelled domain examples', async () => {
+  let lookedUp = false;
+  let sent = false;
+  const service = createPasswordResetService({
+    repository: {
+      async findUserByEmail() {
+        lookedUp = true;
+        return null;
+      }
+    },
+    mailer: { async sendMail() { sent = true; } },
+    sleep: async () => {}
+  });
+
+  for (const email of [
+    'dtthien07@gail.com',
+    'user@gmial.com',
+    'user@gmai.com',
+    'user@gnail.com',
+    'user@gmail.co',
+    'user@hotmal.com'
+  ]) {
+    const result = await service.requestReset({ email, ip: '127.0.0.1' });
+    assert.equal(result.code, 'INVALID_EMAIL');
+    assert.match(result.suggestion, /@(?:gmail|hotmail)\.com$/);
+  }
+  assert.equal(lookedUp, false);
+  assert.equal(sent, false);
+});
+
+test('forgot password valid existing and missing emails get the same 200 response', async () => {
+  let sent = false;
+  const activeUser = { id: 12, email: 'known@example.test', account_status: 'ACTIVE' };
+  const service = createPasswordResetService({
+    repository: {
+      async findUserByEmail(email) {
+        return email === 'known@example.test' ? activeUser : null;
+      },
+      async createToken() { return 1; }
+    },
+    mailer: { async sendMail() { sent = true; } },
+    env: { RESET_PASSWORD_MODE: 'email', APP_BASE_URL: 'https://example.test' },
+    sleep: async () => {}
+  });
+
+  const existing = await service.requestReset({ email: 'known@example.test', ip: '127.0.0.10' });
+  const missing = await service.requestReset({ email: 'missing@example.test', ip: '127.0.0.11' });
+  assert.equal(existing.message, GENERIC_REQUEST_MESSAGE);
+  assert.equal(missing.message, GENERIC_REQUEST_MESSAGE);
+  assert.equal(missing.message, existing.message);
+  assert.equal(sent, true);
+});
+
+test('password reset separates password validation from token status', async () => {
   const repository = {
     async resetPassword() { return null; }
   };
@@ -81,10 +165,57 @@ test('password reset invalid, reused and expired tokens share one response', asy
     passwords: { async hashPassword() { return '$2b$12$test'; } },
     sleep: async () => {}
   });
+  const tooShort = await service.resetPassword({ token: 'bad', password: '1234567', passwordConfirmation: '1234567' });
+  const mismatch = await service.resetPassword({ token: 'bad', password: 'valid1234', passwordConfirmation: 'different' });
   const invalid = await service.resetPassword({ token: 'bad', password: 'valid1234', passwordConfirmation: 'valid1234' });
-  const mismatch = await service.resetPassword({ token: 'good', password: 'valid1234', passwordConfirmation: 'different' });
-  assert.equal(invalid.message, 'Liên kết không hợp lệ hoặc đã hết hạn');
-  assert.equal(mismatch.message, 'Liên kết không hợp lệ hoặc đã hết hạn');
+  assert.equal(tooShort.message, PASSWORD_LENGTH_MESSAGE);
+  assert.equal(mismatch.message, PASSWORD_MATCH_MESSAGE);
+  assert.equal(invalid.message, INVALID_RESET_MESSAGE);
+  assert.equal(invalid.code, 'TOKEN_INVALID');
+});
+
+test('password reset distinguishes used and expired tokens', async () => {
+  let status = 'USED';
+  const service = createPasswordResetService({
+    repository: {
+      async resetPassword() { return { status }; }
+    },
+    mailer: { async sendMail() {} },
+    passwords: { async hashPassword() { return '$2b$12$test'; } },
+    sleep: async () => {}
+  });
+  const used = await service.resetPassword({ token: 'used-token', password: 'valid1234', passwordConfirmation: 'valid1234' });
+  status = 'EXPIRED';
+  const expired = await service.resetPassword({ token: 'expired-token', password: 'valid1234', passwordConfirmation: 'valid1234' });
+  assert.equal(used.code, 'TOKEN_USED');
+  assert.equal(used.message, USED_RESET_MESSAGE);
+  assert.equal(expired.code, 'TOKEN_EXPIRED');
+  assert.equal(expired.message, EXPIRED_RESET_MESSAGE);
+});
+
+test('password reset rejects passwords over 72 UTF-8 bytes', async () => {
+  let hashes = 0;
+  const service = createPasswordResetService({
+    repository: { async resetPassword() { return { status: 'VALID', userId: 1 }; } },
+    mailer: { async sendMail() {} },
+    passwords: { async hashPassword() { hashes += 1; return '$2b$12$test'; } },
+    sleep: async () => {}
+  });
+  const result = await service.resetPassword({
+    token: 'valid-token',
+    password: 'é'.repeat(37),
+    passwordConfirmation: 'é'.repeat(37)
+  });
+  assert.equal(result.message, PASSWORD_LENGTH_BYTES_MESSAGE);
+  assert.equal(result.code, 'PASSWORD_LENGTH_BYTES');
+  assert.equal(hashes, 0);
+});
+
+test('reset link uses APP_BASE_URL safely and encodes only the token in query', () => {
+  const link = buildResetLink('https://example.test/', 'raw_-token');
+  assert.equal(link, 'https://example.test/dat-lai-mat-khau.html?token=raw_-token');
+  assert.equal(buildResetLink('', 'raw'), null);
+  assert.equal(buildResetLink('/relative', 'raw'), null);
 });
 
 test('email and IP rate limiters allow five requests then block', () => {

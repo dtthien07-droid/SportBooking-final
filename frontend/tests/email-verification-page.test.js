@@ -16,7 +16,8 @@ test('registration UI suggests corrected domains and verification page is safe',
     path.join(frontendRoot, 'xac-minh-email.html'),
     'utf8'
   );
-  assert.match(appSource, /gmai\.com/);
+  assert.match(appSource, /damerauLevenshtein/);
+  assert.match(appSource, /gmail\.com/);
   assert.match(appSource, /Bạn có phải muốn nhập/);
   assert.match(appSource, /EMAIL_NOT_VERIFIED/);
   assert.match(verifyPage, /name="referrer" content="no-referrer"/);

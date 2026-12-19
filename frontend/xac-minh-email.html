@@ -25,12 +25,32 @@
         <input id="email" name="email" type="email" autocomplete="email" required>
         <button type="submit">Gửi lại email xác minh</button>
       </form>
+      <button id="changeEmail" type="button" hidden>Nhập sai email? Đổi email</button>
+      <form id="changeEmailForm" hidden>
+        <label for="previousEmail">Email cũ</label>
+        <input id="previousEmail" name="previousEmail" type="email" autocomplete="email" required>
+        <label for="newEmail">Email mới</label>
+        <input id="newEmail" name="newEmail" type="email" autocomplete="email" required>
+        <button type="submit">Đổi email và gửi lại</button>
+      </form>
       <p><a href="/dang-nhap.html">Đến trang đăng nhập</a></p>
     </section>
   </main>
   <script>
     const status = document.getElementById('status');
     const resendForm = document.getElementById('resendForm');
+    const changeEmail = document.getElementById('changeEmail');
+    const changeEmailForm = document.getElementById('changeEmailForm');
+    const params = new URLSearchParams(window.location.search);
+    const pending = params.get('pending') === '1';
+    const maskedEmail = params.get('email');
+    if (pending) {
+      status.textContent = maskedEmail
+        ? `Tài khoản đã được tạo. Mã xác minh đã gửi tới ${maskedEmail}.`
+        : 'Tài khoản đã được tạo và đang chờ xác minh email.';
+      resendForm.hidden = false;
+      changeEmail.hidden = false;
+    }
     const token = new URLSearchParams(window.location.search).get('token');
     async function verify() {
       if (!token) {
@@ -63,6 +83,28 @@
         status.textContent = result.message;
       } catch (_) {
         status.textContent = 'Nếu tài khoản tồn tại và đang chờ xác minh, chúng tôi đã gửi lại email xác minh.';
+      }
+    });
+    changeEmail.addEventListener('click', () => {
+      changeEmailForm.hidden = false;
+      changeEmail.hidden = true;
+    });
+    changeEmailForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      try {
+        const response = await fetch('/api/v1/auth/change-pending-email', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            previousEmail: document.getElementById('previousEmail').value,
+            email: document.getElementById('newEmail').value
+          })
+        });
+        const result = await response.json();
+        status.textContent = result.message || 'Email xác minh đã được cập nhật.';
+        if (response.ok) changeEmailForm.hidden = true;
+      } catch (_) {
+        status.textContent = 'Không thể đổi email lúc này. Vui lòng thử lại.';
       }
     });
     verify();

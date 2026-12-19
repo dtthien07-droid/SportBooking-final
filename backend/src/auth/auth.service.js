@@ -2,7 +2,10 @@
 
 const passwordHelper = require('./password.helper');
 const { formatGender, formatSkillLevel } = require('./profile-labels');
-const { createEmailDomainValidator, suggestEmailDomain } = require('./email-domain.validator');
+const {
+  createEmailDomainValidator,
+  validateEmailAddress
+} = require('./email-domain.validator');
 
 const TERMS_TEXT = 'Tôi đồng ý sử dụng SportBooking đúng mục đích đặt sân, cung cấp thông tin chính xác, và tuân thủ nội quy, chính sách hủy của từng cơ sở.';
 const MAX_PASSWORD_BYTES = 72;
@@ -10,15 +13,16 @@ const GENDERS = new Set(['MALE', 'FEMALE', 'OTHER']);
 const SKILL_LEVELS = new Set(['BEGINNER', 'INTERMEDIATE', 'GOOD']);
 const FAVORITE_SPORTS = new Set(['badminton', 'soccer', 'pickleball']);
 
-function createAuthError(status, code, message) {
+function createAuthError(status, code, message, details = {}) {
   const error = new Error(message);
   error.status = status;
   error.code = code;
+  error.details = details;
   return error;
 }
 
-function badRequest(message) {
-  return createAuthError(400, 'VALIDATION_ERROR', message);
+function badRequest(message, details = {}) {
+  return createAuthError(400, 'VALIDATION_ERROR', message, details);
 }
 
 function normalizeEmail(value) {
@@ -133,9 +137,20 @@ function createAuthService({
     if (!email) {
       throw badRequest('A valid email is required.');
     }
-    const emailSuggestion = suggestEmailDomain(email);
-    if (emailSuggestion) {
-      throw badRequest(`Bạn có phải muốn nhập @${emailSuggestion.split('@')[1]}?`);
+    const emailDomainConfirmed = input.confirmEmailDomain === true
+      || input.emailDomainConfirmed === true
+      || input.confirmedEmailDomain === true;
+    const emailValidation = await validateEmailAddress(email, {
+      confirmEmailDomain: emailDomainConfirmed,
+      emailDomainValidator
+    });
+    if (!emailValidation.ok) {
+      throw createAuthError(
+        400,
+        'INVALID_EMAIL',
+        emailValidation.message,
+        { suggestion: emailValidation.suggestion }
+      );
     }
     if (!phone) {
       throw badRequest('A valid phone number is required.');
@@ -157,28 +172,51 @@ function createAuthService({
     if (input.termsAccepted !== true) {
       throw badRequest('Registration terms must be accepted.');
     }
-    if (!await emailDomainValidator(email)) {
-      throw badRequest('Email domain does not exist.');
+    const existingUser = await userRepository.findByEmail(email);
+    if (existingUser && existingUser.account_status === 'ACTIVE') {
+      throw createAuthError(409, 'ACCOUNT_CONFLICT', 'Email or phone number is already registered.');
     }
-
-    if (await userRepository.findByEmail(email) || await userRepository.findByPhone(phone)) {
+    if (existingUser && existingUser.account_status === 'PENDING_VERIFICATION') {
+      const createdAt = existingUser.created_at instanceof Date
+        ? existingUser.created_at.getTime()
+        : Date.parse(existingUser.created_at);
+      if (!Number.isFinite(createdAt) || now() - createdAt < 24 * 60 * 60 * 1000) {
+        throw createAuthError(409, 'ACCOUNT_CONFLICT', 'Email or phone number is already registered.');
+      }
+    }
+    if (await userRepository.findByPhone(phone)) {
       throw createAuthError(409, 'ACCOUNT_CONFLICT', 'Email or phone number is already registered.');
     }
 
     const passwordHash = await passwords.hashPassword(password);
     let id;
     try {
-      id = await userRepository.createUser({
-        fullName,
-        email,
-        passwordHash,
-        phone,
-        gender,
-        skillLevel,
-        favoriteSport,
-        accountStatus,
-        termsAcceptedAt: new Date(now())
-      });
+      if (existingUser?.account_status === 'PENDING_VERIFICATION'
+          && typeof userRepository.updatePendingUser === 'function') {
+        await userRepository.updatePendingUser(existingUser.id, {
+          fullName,
+          email,
+          passwordHash,
+          phone,
+          gender,
+          skillLevel,
+          favoriteSport,
+          termsAcceptedAt: new Date(now())
+        });
+        id = existingUser.id;
+      } else {
+        id = await userRepository.createUser({
+          fullName,
+          email,
+          passwordHash,
+          phone,
+          gender,
+          skillLevel,
+          favoriteSport,
+          accountStatus,
+          termsAcceptedAt: new Date(now())
+        });
+      }
     } catch (error) {
       if (isDuplicateEntry(error)) {
         throw createAuthError(409, 'ACCOUNT_CONFLICT', 'Email or phone number is already registered.');

@@ -1,3 +1,27 @@
+# 2026-12-18 — Gợi ý mềm tên miền email
+
+- Thêm gợi ý mềm màu cam cho đăng ký và quên mật khẩu khi tên miền qua tất cả lớp kiểm tra nhưng nhãn đầu ngắn gần đúng hoặc đảo/subsequence với Gmail, Yahoo, Outlook, Hotmail hoặc iCloud.
+- `lg.com` và `gm.com.vn` được gợi ý Gmail nhưng không chặn gửi; `gmail.com`, `outlook.com` và miền trong danh sách miễn gợi ý không hiển thị.
+- Nút thay tên miền giữ nguyên phần tên email và chỉ đổi phần tên miền; quên mật khẩu vẫn giữ phản hồi bảo mật trung tính.
+- Cấu hình nhà cung cấp gợi ý mềm và miền miễn gợi ý nằm trong file cấu hình email chung.
+- Test email tập trung và toàn bộ frontend/backend đạt; `git diff --check` sạch. Không commit/push.
+
+# 2026-12-18 — Chuẩn hóa validator email đa lớp
+
+- Thêm pipeline email dùng chung cho đăng ký, quên mật khẩu, resend và đổi email PENDING: cú pháp/TLD, gợi ý tên miền nhà cung cấp, DNS MX/A-AAAA và quy tắc xác minh tài khoản.
+- TLD, nhà cung cấp, TLD sai gần đúng và miền trường/công ty hợp lệ được đặt trong một file cấu hình backend; frontend tải cấu hình công khai, giữ fallback hợp lệ và hiển thị gợi ý/nút checkbox rõ ràng.
+- DNS dùng timeout 3 giây, cache bộ nhớ ngắn hạn và fail-open cho lỗi mạng/SERVFAIL/time-out; ENOTFOUND/ENODATA chặn.
+- Bổ sung job dọn tài khoản PENDING quá 7 ngày và route đổi email PENDING vô hiệu token cũ bằng tạo token xác minh mới.
+- Quên mật khẩu giữ phản hồi trung tính cho ACTIVE/PENDING/missing và chỉ ACTIVE nhận mail; không ghi email/token/secret/link đầy đủ vào log.
+- Test backend email/verification 11/11, password reset 17/17, frontend toàn bộ và backend toàn bộ đều PASS; `git diff --check` sạch. Không commit/push.
+
+# 2026-12-18 — Gợi ý tên miền email bằng khoảng cách gần đúng
+
+- Thay danh sách tên miền typo cố định bằng hàm chung dùng Damerau-Levenshtein ở backend và frontend; danh sách phổ biến gồm Gmail, Yahoo, Outlook, Hotmail, iCloud, Live, MSN và Yahoo Việt Nam.
+- `gail.com`, `gmial.com`, `gmai.com`, `gnail.com`, `gmail.co` và `hotmal.com` được gợi ý sửa; `gmail.com`, `outlook.com` và miền công ty/trường hợp lệ không bị chặn nhầm. Ngưỡng so khớp là 1 ký tự cho tên miền ngắn và 2 ký tự cho tên miền thường.
+- Đăng ký và quên mật khẩu dùng cùng hàm. Đăng ký trả `400 INVALID_EMAIL` kèm gợi ý khi chưa xác nhận, có checkbox “Tôi chắc chắn email này đúng” để bỏ qua sau khi người dùng xác nhận; quên mật khẩu giữ phản hồi `200` trung tính cho email hợp lệ đã/chưa đăng ký.
+- Frontend 399/399 PASS; backend 254/254 PASS; test email tập trung 10/10 PASS; password reset tập trung 17/17 PASS; `git diff --check` sạch. Không commit/push.
+
 # 2026-12-15 — Gỡ nút giả In/Chia sẻ/PDF ở chi tiết đơn và vé
 
 - Gỡ các nút In đơn, Chia sẻ và Tải Hóa Đơn / Vé (PDF) khỏi trang chi tiết đơn; gỡ các nút In vé, Chia sẻ và Tải PDF khỏi trang vé điện tử. Căn lại vùng tiêu đề, giữ nguyên QR, thanh toán, hủy đơn, Live Radar và các thao tác khác.
@@ -582,3 +606,18 @@
 - Migration 019 thêm trạng thái pending và bảng `email_verification_tokens`; đã áp dụng/xác minh lặp lại trên `sportbooking_test` và `sportbooking_dev`.
 - Test tập trung xác minh email 9/9 PASS; frontend 398/398 PASS; backend 245/245 PASS; `git diff --check` sạch.
 - Chưa gửi thử Gmail thật và chưa xác nhận Inbox/Spam, Render hoặc TiDB.
+# 2026-12-18 — Tách trạng thái token và lỗi mật khẩu khi đặt lại mật khẩu
+
+- Tách thông báo token sai/sai định dạng, token đã hết hạn và token đã được sử dụng khỏi thông báo lỗi mật khẩu; mật khẩu dưới 8 ký tự, nhập lại không khớp và quá 72 byte UTF-8 có thông báo riêng.
+- Repository đặt lại mật khẩu trả trạng thái `INVALID/USED/EXPIRED/VALID`, kiểm tra tài khoản ACTIVE, hạn dùng 30 phút và vô hiệu token cũ khi tạo token mới trong transaction.
+- `APP_BASE_URL` được kiểm tra là URL HTTP(S) hợp lệ trước khi dựng link reset; raw token chỉ nằm trong query được encode, không ghi vào text log, không đưa link hoặc secret vào log.
+- Thêm test unit/integration cho token cũ/mới, token hết hạn/đã dùng, độ dài và khớp mật khẩu, hash SHA-256 và cấu hình base URL. Password reset focused: 14/14; frontend: 398/398; backend tổng: 248/248; `git diff --check` sạch.
+- Chưa kiểm thử Gmail Inbox/Spam hoặc giao diện reset trên trình duyệt thật; không commit/push.
+
+# 2026-12-18 — Cập nhật thông báo form quên mật khẩu
+
+- Form quên mật khẩu hiển thị chữ đỏ ngay dưới ô email khi sai định dạng hoặc tên miền sai chính tả; thống nhất gợi ý dùng lại danh sách typo của đăng ký, bổ sung `gil.com -> gmail.com`.
+- Backend trả `400` với mã `INVALID_EMAIL` cho email không hợp lệ và không lookup tài khoản hoặc gửi mail.
+- Email hợp lệ dùng phản hồi chung `200` mới: “Nếu email này đã đăng ký trên hệ thống, ...”; email đã đăng ký nhưng chưa ACTIVE không nhận mail.
+- Test bổ sung email sai định dạng, tên miền typo và email hợp lệ chưa đăng ký cùng phản hồi với tài khoản đã ACTIVE.
+- Test toàn bộ: password reset focused 16/16, frontend 398/398, backend tổng 250/250; `git diff --check` sạch. Không commit/push.

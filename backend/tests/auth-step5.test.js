@@ -160,6 +160,70 @@ test('registration rejects a DNS-confirmed nonexistent email domain', async () =
   assert.equal(repository.state.created.length, 0);
 });
 
+test('registration rejects near misspelled domains and allows explicit confirmation', async () => {
+  const password = randomPassword();
+  const repository = makeRepository(null);
+  const service = createAuthService({
+    userRepository: repository,
+    passwords: fakePasswords(password)
+  });
+
+  await assert.rejects(
+    service.register({
+      fullName: 'Test User',
+      email: 'dtthien07@gail.com',
+      phone: '+84901234567',
+      password,
+      termsAccepted: true
+    }),
+    (error) => {
+      assert.equal(error.status, 400);
+      assert.equal(error.code, 'INVALID_EMAIL');
+      assert.equal(error.details.suggestion, 'dtthien07@gmail.com');
+      return true;
+    }
+  );
+
+  const user = await service.register({
+    fullName: 'Test User',
+    email: 'dtthien07@gail.com',
+    phone: '+84901234568',
+    password,
+    termsAccepted: true,
+    confirmEmailDomain: true
+  });
+  assert.equal(user.email, 'dtthien07@gail.com');
+  assert.equal(repository.state.created.length, 1);
+});
+
+test('registration keeps valid company and school domains', async () => {
+  const password = randomPassword();
+  const repository = makeRepository(null);
+  const service = createAuthService({
+    userRepository: repository,
+    passwords: fakePasswords(password)
+  });
+
+  const companyUser = await service.register({
+    fullName: 'Company User',
+    email: 'staff@company.example',
+    phone: '+84901234567',
+    password,
+    termsAccepted: true
+  });
+  assert.equal(companyUser.email, 'staff@company.example');
+
+  repository.state.user = null;
+  const schoolUser = await service.register({
+    fullName: 'Student',
+    email: 'student@tdtu.edu.vn',
+    phone: '+84901234568',
+    password,
+    termsAccepted: true
+  });
+  assert.equal(schoolUser.email, 'student@tdtu.edu.vn');
+});
+
 test('registration rejects invalid input, duplicate records, and concurrent duplicate inserts', async () => {
   const password = randomPassword();
   const repository = makeRepository(null);
