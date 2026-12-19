@@ -155,6 +155,19 @@
     };
   }
 
+  function facilitySerialNumber(page, rowIndex, pageSize) {
+    if (!Number.isSafeInteger(page) || page < 1
+        || !Number.isSafeInteger(rowIndex) || rowIndex < 0
+        || !Number.isSafeInteger(pageSize) || pageSize < 1) {
+      throw new RangeError('Vị trí cơ sở trong trang không hợp lệ.');
+    }
+    const serialNumber = (page - 1) * pageSize + rowIndex + 1;
+    if (!Number.isSafeInteger(serialNumber)) {
+      throw new RangeError('Vị trí cơ sở trong trang không hợp lệ.');
+    }
+    return serialNumber;
+  }
+
   function resolveFacilityCover(images, legacyImageUrl) {
     if (Array.isArray(images)) {
       const cover = images.find((image) => image?.is_cover === true
@@ -200,6 +213,7 @@
     buildFacilityDeleteConfirmation,
     buildFacilityRowModel,
     facilityIdFromToggleEvent,
+    facilitySerialNumber,
     findFacilityForToggleEvent,
     fieldError,
     formatHours,

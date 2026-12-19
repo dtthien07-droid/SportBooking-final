@@ -6,10 +6,12 @@ const path = require('node:path');
 const test = require('node:test');
 const state = require('../admin/facilities-state.js');
 const api = require('../admin/admin-api.js');
+const gallery = require('../shared/facility-gallery.js');
 
 const frontendRoot = path.resolve(__dirname, '..');
 const page = fs.readFileSync(path.join(frontendRoot, 'admin', 'facilities-page.js'), 'utf8');
 const html = fs.readFileSync(path.join(frontendRoot, 'quan-tri-san.html'), 'utf8');
+const detailHtml = fs.readFileSync(path.join(frontendRoot, 'chi-tiet-san.html'), 'utf8');
 const searchPage = fs.readFileSync(path.join(frontendRoot, 'tim-san.js'), 'utf8');
 const detailPage = fs.readFileSync(path.join(frontendRoot, 'chi-tiet-san.js'), 'utf8');
 const homePage = fs.readFileSync(path.join(frontendRoot, 'trangchu-user.js'), 'utf8');
@@ -184,6 +186,22 @@ test('facility row model and summary use the exact facility and keep zero values
   }).no_courts, true);
 });
 
+test('facility table displays sequential page numbers while retaining IDs for actions', () => {
+  assert.equal(state.facilitySerialNumber(1, 0, 20), 1);
+  assert.equal(state.facilitySerialNumber(1, 19, 20), 20);
+  assert.equal(state.facilitySerialNumber(2, 0, 20), 21);
+  assert.equal(state.facilitySerialNumber(2, 0, 10), 11);
+  assert.throws(() => state.facilitySerialNumber(0, 0, 20), RangeError);
+  const tableHead = html.match(/<thead>[\s\S]*?<\/thead>/)?.[0] || '';
+  assert.match(tableHead, /<th[^>]*>STT<\/th>/);
+  assert.doesNotMatch(tableHead, /Mã cơ sở/);
+  assert.match(page, /facilities\.map\(\(facility, index\) => buildMockupFacilityRow\(facility, index\)\)/);
+  assert.match(page, /facilityState\.facilitySerialNumber\(/);
+  assert.match(page, /row\.dataset\.facilityId = model\.id/);
+  assert.match(page, /toggle\.dataset\.facilityId = model\.id/);
+  assert.match(page, /row\.replaceWith\(buildMockupFacilityRow\(facility, rowIndex\)\)/);
+});
+
 test('facility cover resolution prefers the marked cover, then legacy image, then placeholder', () => {
   const images = [
     { url: '/uploads/facilities/second.webp', sort_order: 1, is_cover: false },
@@ -197,13 +215,59 @@ test('facility cover resolution prefers the marked cover, then legacy image, the
   assert.equal(state.resolveFacilityCover([], ''), null);
 });
 
-test('facility thumbnails and detail pages use the resolved cover and replace broken images', () => {
+test('facility gallery shows every ordered image, keeps cover primary, and accepts local and Cloudinary URLs', () => {
+  const origin = 'https://sportbooking.example';
+  const cover = '/uploads/facilities/cover.webp';
+  const secondary = '/uploads/facilities/secondary.webp';
+  const facility = {
+    image_url: cover,
+    images: [
+      { url: secondary, sort_order: 1, is_cover: false },
+      { url: cover, sort_order: 0, is_cover: true }
+    ]
+  };
+  assert.deepEqual(gallery.buildFacilityGallery(facility, origin), {
+    primaryImageUrl: `${origin}${cover}`,
+    additionalImageUrls: [`${origin}${secondary}`]
+  });
+  assert.deepEqual(gallery.buildFacilityGallery({
+    image_url: cover,
+    images: [
+      { url: '/uploads/facilities/secondary-2.webp', sort_order: 2, is_cover: false },
+      { url: cover, sort_order: 1, is_cover: true },
+      { url: '/uploads/facilities/secondary-1.webp', sort_order: 0, is_cover: false }
+    ]
+  }, origin), {
+    primaryImageUrl: `${origin}${cover}`,
+    additionalImageUrls: [
+      `${origin}/uploads/facilities/secondary-1.webp`,
+      `${origin}/uploads/facilities/secondary-2.webp`
+    ]
+  });
+  const cloudinaryUrl = 'https://res.cloudinary.com/demo/image/upload/facility.webp';
+  assert.equal(gallery.safeImageUrl(cover, origin), `${origin}${cover}`);
+  assert.equal(gallery.safeImageUrl(cloudinaryUrl, origin), cloudinaryUrl);
+  assert.equal(gallery.safeImageUrl('javascript:alert(1)', origin), null);
+  assert.deepEqual(gallery.buildFacilityGallery({
+    image_url: cloudinaryUrl,
+    images: [{ url: cloudinaryUrl, sort_order: 0, is_cover: true }]
+  }, origin), {
+    primaryImageUrl: cloudinaryUrl,
+    additionalImageUrls: []
+  });
+
+  assert.match(detailPage, /SportBookingFacilityGallery\.buildFacilityGallery\(facility\)/);
+  assert.doesNotMatch(detailPage, /images\.slice\(1\)/);
+  assert.match(detailPage, /classList\.toggle\('md:col-span-8', thumbnails\.length > 0\)/);
+  assert.match(detailPage, /imageThumbnails\.style\.gridTemplateColumns = thumbnails\.length === 1/);
+  assert.match(detailHtml, /src="\/shared\/facility-gallery\.js" defer/);
+  assert.doesNotMatch(detailHtml, /galleryUnavailable|Chưa có thêm ảnh/);
+  assert.match(searchPage, /safeUrl\(facility\.image_url \|\| ''\)/);
   assert.match(page, /facilityState\.resolveFacilityCover\(facility\.images, facility\.image_url\)/);
   assert.match(page, /facilityPreviewCoverPlaceholder/);
   assert.match(page, /image\.addEventListener\('error'/);
   assert.match(searchPage, /image\.addEventListener\('error'/);
   assert.match(homePage, /image\.addEventListener\('error'/);
-  assert.match(detailPage, /const imageUrl = safeImageUrl\(facility\.image_url\)/);
 });
 
 test('facility deletion confirmation, no-court status, and facility summary are pure models', () => {
@@ -330,7 +394,7 @@ test('facility summary, table order, statuses, and row actions use live admin da
   assert.match(page, /Đã tạm khóa/);
   assert.match(page, /Đã mở lại/);
   assert.match(page, /function updateFacilityRow/);
-  assert.match(page, /row\.replaceWith\(buildMockupFacilityRow\(facility\)\)/);
+  assert.match(page, /row\.replaceWith\(buildMockupFacilityRow\(facility, rowIndex\)\)/);
   assert.match(page, /expected_updated_at: el\.courtForm\.dataset\.updatedAt/);
   assert.match(page, /edit\.addEventListener\('click', \(\) => fillCourtForm\(court\)\)/);
   assert.match(page, /remove\.addEventListener\('click', \(\) => deleteCourt\(court\)\)/);

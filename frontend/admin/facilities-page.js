@@ -98,6 +98,7 @@
     price_peak: 'courtPeakPrice',
     description: 'courtDescription'
   };
+  const FACILITY_PAGE_SIZE = 20;
   let draftFilters = {
     q: '',
     district: '',
@@ -633,11 +634,11 @@
     const range = document.querySelector('[data-admin-facility-pagination-range]');
     const paginationTotal = document.querySelector('[data-admin-facility-pagination-total]');
     if (range) {
-      const first = total ? (appliedFilters.page - 1) * 20 + 1 : 0;
+      const first = total ? (appliedFilters.page - 1) * FACILITY_PAGE_SIZE + 1 : 0;
       range.textContent = `${first} - ${Math.min(first + facilities.length - 1, total)}`;
     }
     if (paginationTotal) paginationTotal.textContent = new Intl.NumberFormat('vi-VN').format(total);
-    const rows = facilities.map(buildMockupFacilityRow);
+    const rows = facilities.map((facility, index) => buildMockupFacilityRow(facility, index));
     if (!rows.length) {
       const row = document.createElement('tr');
       const cell = node('td', 'Không có cơ sở phù hợp.');
@@ -650,16 +651,20 @@
     window.SportBookingIcons?.renderAll(body);
   }
 
-  function buildMockupFacilityRow(facility) {
+  function buildMockupFacilityRow(facility, pageIndex) {
       const model = facilityState.buildFacilityRowModel(facility);
       const row = document.createElement('tr');
       row.dataset.facilityId = model.id;
       row.className = 'hover:bg-surface-container-low transition-colors';
 
-      const code = node('td', String(facility.id));
-      code.className = 'py-4 px-space-md font-label-sm text-label-sm font-semibold text-primary max-w-[100px] truncate';
-      code.title = String(facility.id);
-      row.append(code);
+      const serialNumber = facilityState.facilitySerialNumber(
+        appliedFilters.page,
+        pageIndex,
+        FACILITY_PAGE_SIZE
+      );
+      const sequence = node('td', String(serialNumber));
+      sequence.className = 'py-4 px-space-md font-label-sm text-label-sm font-semibold text-primary';
+      row.append(sequence);
 
       const identity = document.createElement('td');
       identity.className = 'py-4 px-space-md';
@@ -790,7 +795,10 @@
   async function loadFacilities(isPolling = false) {
     const id = ++requestId;
     try {
-      const result = await api.listAdminFacilities({ ...appliedFilters, page_size: 20 });
+      const result = await api.listAdminFacilities({
+        ...appliedFilters,
+        page_size: FACILITY_PAGE_SIZE
+      });
       if (id !== requestId) return false;
       if (!Array.isArray(result.facilities) || !result.pagination) {
         throw new Error('Danh sách cơ sở không hợp lệ.');
@@ -1442,8 +1450,10 @@
       (item) => item.dataset.facilityId === String(facility.id)
     );
     if (row) {
-      if (facilityMatchesFilters(facility)) row.replaceWith(buildMockupFacilityRow(facility));
-      else row.remove();
+      const rowIndex = [...body.querySelectorAll('tr[data-facility-id]')].indexOf(row);
+      if (facilityMatchesFilters(facility)) {
+        row.replaceWith(buildMockupFacilityRow(facility, rowIndex));
+      } else row.remove();
     }
     if (body.children.length === 0) {
       const emptyRow = document.createElement('tr');

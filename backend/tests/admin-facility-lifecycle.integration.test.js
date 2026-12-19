@@ -393,6 +393,11 @@ test('facility listing, summary, and deletion follow lifecycle rules over HTTP',
       const publicBody = await publicDetail.json();
       assert.equal(publicBody.facility.latitude, 10.762622);
       assert.deepEqual(publicBody.facility.images, facility.images);
+      assert.deepEqual(publicBody.facility.images.map((image) => image.url), [
+        imageUrl,
+        nextImageUrl
+      ]);
+      assert.equal(publicBody.facility.images[0].is_cover, true);
       assert.equal(publicBody.facility.image_url, imageUrl);
 
       const publicList = await request(
@@ -416,8 +421,8 @@ test('facility listing, summary, and deletion follow lifecycle rules over HTTP',
       const changeCover = await request(`/api/v1/admin/facilities/${id}`, 'PATCH', {
         expected_updated_at: facility.updated_at,
         images: [
-          { url: imageUrl, sort_order: 0, is_cover: false },
-          { url: nextImageUrl, sort_order: 1, is_cover: true }
+          { url: nextImageUrl, sort_order: 0, is_cover: true },
+          { url: imageUrl, sort_order: 1, is_cover: false }
         ]
       }, admin.cookie);
       assert.equal(changeCover.status, 200);
@@ -429,6 +434,17 @@ test('facility listing, summary, and deletion follow lifecycle rules over HTTP',
       );
       const changedFacility = (await changedDetail.json()).facility;
       assert.equal(changedFacility.image_url, nextImageUrl);
+      const changedPublicDetail = await request(
+        `/api/v1/facilities/${id}`,
+        'GET',
+        undefined,
+        admin.cookie
+      );
+      assert.equal(changedPublicDetail.status, 200);
+      assert.deepEqual((await changedPublicDetail.json()).facility.images, [
+        { url: nextImageUrl, sort_order: 0, is_cover: true },
+        { url: imageUrl, sort_order: 1, is_cover: false }
+      ]);
 
       const changedPublicList = await request(
         `/api/v1/facilities?q=${encodeURIComponent(name)}&page_size=50`,
@@ -462,7 +478,11 @@ test('facility listing, summary, and deletion follow lifecycle rules over HTTP',
         undefined,
         admin.cookie
       );
-      assert.equal((await nextCoverPublic.json()).facility.image_url, imageUrl);
+      const nextCoverPublicBody = await nextCoverPublic.json();
+      assert.equal(nextCoverPublicBody.facility.image_url, imageUrl);
+      assert.deepEqual(nextCoverPublicBody.facility.images, [
+        { url: imageUrl, sort_order: 0, is_cover: true }
+      ]);
       const afterCoverDelete = await request(
         `/api/v1/admin/facilities/${id}`,
         'GET',

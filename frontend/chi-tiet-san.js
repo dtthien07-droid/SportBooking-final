@@ -39,7 +39,6 @@
     image: document.getElementById('mainGalleryImg'),
     imageFallback: document.getElementById('mainImageFallback'),
     imageFallbackIcon: document.getElementById('mainImageFallbackIcon'),
-    galleryUnavailable: document.getElementById('galleryUnavailable'),
     imageThumbnails: document.getElementById('facilityImageThumbnails'),
     address: document.getElementById('facilityAddress'),
     hours: document.getElementById('facilityHours'),
@@ -122,16 +121,6 @@
       day: '2-digit',
       month: '2-digit'
     }).format(new Date(`${date}T00:00:00+07:00`));
-  }
-
-  function safeImageUrl(value) {
-    if (typeof value !== 'string' || value.trim() === '') return null;
-    try {
-      const url = new URL(value, window.location.origin);
-      return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : null;
-    } catch {
-      return null;
-    }
   }
 
   function formatCurrency(value) {
@@ -300,15 +289,8 @@
   }
 
   function renderFacilityImage(facility, court) {
-    const galleryImages = Array.isArray(facility.images)
-      ? [...facility.images]
-        .sort((left, right) => Number(Boolean(right.is_cover)) - Number(Boolean(left.is_cover))
-          || Number(left.sort_order || 0) - Number(right.sort_order || 0))
-        .map((image) => safeImageUrl(image?.url))
-        .filter(Boolean)
-      : [];
-    const imageUrl = safeImageUrl(facility.image_url);
-    const images = galleryImages.filter((url) => url !== imageUrl);
+    const gallery = window.SportBookingFacilityGallery.buildFacilityGallery(facility);
+    const imageUrl = gallery.primaryImageUrl;
     const sport = String(court.sport_type || '').toUpperCase();
     const defaultImage = {
       BADMINTON: '/assets/images/court-default-badminton.svg',
@@ -320,7 +302,7 @@
       sport === 'FOOTBALL_MINI' ? 'sports_soccer' : 'sports'
     );
     elements.imageFallback.setAttribute('aria-label', `Ảnh mặc định theo môn ${court.sport_name || ''}`);
-    const thumbnails = images.slice(1).map((url, index) => {
+    const thumbnails = gallery.additionalImageUrls.map((url, index) => {
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'h-full min-h-0 overflow-hidden rounded-xl focus:outline-none focus:ring-2 focus:ring-primary';
@@ -347,7 +329,10 @@
     elements.imageThumbnails.replaceChildren(...thumbnails);
     elements.imageThumbnails.classList.toggle('hidden', thumbnails.length === 0);
     elements.imageThumbnails.classList.toggle('grid', thumbnails.length > 0);
-    elements.galleryUnavailable.hidden = thumbnails.length > 0;
+    elements.imageThumbnails.style.gridTemplateColumns = thumbnails.length === 1
+      ? 'minmax(0, 1fr)'
+      : '';
+    elements.image.parentElement.classList.toggle('md:col-span-8', thumbnails.length > 0);
     elements.image.onerror = () => {
       if (defaultImage && elements.image.dataset.fallbackApplied !== 'true') {
         elements.image.dataset.fallbackApplied = 'true';
