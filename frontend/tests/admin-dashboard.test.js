@@ -35,10 +35,22 @@ test('dashboard uses the shared admin guard and API-backed mockup regions', () =
   assert.match(dashboardPage, /renderChart\(result\.series, elements\.range\.value\)/);
   assert.match(dashboardPage, /renderTopCourts\(result\.top_courts/);
   assert.doesNotMatch(dashboardPage, /elements\.recentBookings\.replaceChildren/);
-  assert.match(dashboardHtml, /data-admin-kpi="fill_rate_percent"/);
   assert.match(dashboardHtml, /id="mockupBookingRows"/);
   assert.match(dashboardHtml, /id="dashboardExport"[^>]*aria-label="Xuất báo cáo Excel"/);
   assert.doesNotMatch(dashboardHtml, /Theo dữ liệu API|data-admin-revenue-total/);
+});
+
+test('dashboard chart omits fill rate while the capacity card keeps it', () => {
+  const chartStart = dashboardHtml.indexOf('<!-- Card 1 (Width');
+  const chartEnd = dashboardHtml.indexOf('<!-- Card 2', chartStart);
+  const chartCard = dashboardHtml.slice(chartStart, chartEnd);
+
+  assert.ok(chartStart >= 0 && chartEnd > chartStart);
+  assert.match(chartCard, /Đơn &amp; doanh thu theo ngày tạo đơn/);
+  assert.doesNotMatch(chartCard, /fill_rate_percent|Tỷ lệ lấp đầy/);
+  assert.match(dashboardHtml, /data-admin-fill-ring-label/);
+  assert.match(dashboardHtml, /data-admin-fill-label[^>]*>0% lấp đầy/);
+  assert.match(dashboardPage, /if \(fillText\) fillText\.textContent = `\$\{dashboardState\.formatPercent\(fillRate\)\} lấp đầy`/);
 });
 
 test('dashboard omits unsupported admin alerts and fills the remaining row', () => {
@@ -125,7 +137,7 @@ test('dashboard labels date bases, shares fill rate, and hides slot details', ()
   assert.match(dashboardHtml, /đơn trong kỳ · theo ngày tạo đơn/);
   assert.match(dashboardHtml, /Doanh thu trong kỳ/);
   assert.match(dashboardHtml, /theo ngày tạo đơn/);
-  assert.match(dashboardHtml, /Tỷ lệ lấp đầy theo ngày chơi trong kỳ/);
+  assert.doesNotMatch(dashboardHtml, /Tỷ lệ lấp đầy theo ngày chơi trong kỳ/);
   assert.doesNotMatch(dashboardHtml, /data-admin-fill-count|Khung đã đặt \/ tổng khung/);
   assert.doesNotMatch(dashboardPage, /fillCount\.textContent/);
   assert.match(dashboardPage, /const fillRate = Number\(metrics\.fill_rate_percent\)/);
