@@ -8,6 +8,10 @@ const {
   REQUIRED_MATCH_REQUEST_COLUMNS
 } = require('../src/matchmaking/match-request-schema');
 
+function assertPlaceholderCount(statement) {
+  assert.equal((statement.sql.match(/\?/g) || []).length, statement.parameters.length);
+}
+
 test('match request reads project defaults for optional columns missing from an older schema', async () => {
   const requiredColumns = [
     'id', 'booking_id', 'owner_user_id', 'status', 'search_mode',
@@ -97,7 +101,9 @@ test('active matchmaking listing excludes owners and only returns searching upco
   assert.match(statements[0].sql, /mr\.owner_user_id\s*<>\s*\?/);
   assert.equal(statements[0].parameters[0], '4');
   assert.equal(statements[1].parameters[0], '4');
-  assert.equal(statements[1].parameters.at(-2), 6);
+  assert.match(statements[1].sql, /LIMIT 6 OFFSET 0$/);
+  assert.doesNotMatch(statements[1].sql, /LIMIT\s+\?/i);
+  statements.forEach(assertPlaceholderCount);
 });
 
 test('admin summary returns zeroes when matchmaking tables are missing', async () => {
@@ -188,7 +194,9 @@ test('owned history queries filter by owner and paginate newest requests first',
     assert.equal(statement.parameters[0], 'user-42');
   }
   assert.match(statements[1].sql, /ORDER BY mr\.created_at DESC, mr\.id DESC/);
-  assert.deepEqual(statements[1].parameters.slice(-2), [5, 5]);
+  assert.match(statements[1].sql, /LIMIT 5 OFFSET 5$/);
+  assert.deepEqual(statements[1].parameters, ['user-42']);
+  statements.forEach(assertPlaceholderCount);
 });
 
 test('joined history queries are scoped to the joining user and do not select contact fields', async () => {
@@ -217,5 +225,70 @@ test('joined history queries are scoped to the joining user and do not select co
     assert.match(statement.sql, /joined_event\.event_type = 'JOIN_REQUESTED'/);
   }
   assert.doesNotMatch(statements[1].sql, /email|phone/i);
-  assert.deepEqual(statements[1].parameters, ['user-77', 'MATCHED', 10, 0]);
+  assert.match(statements[1].sql, /LIMIT 10 OFFSET 0$/);
+  assert.deepEqual(statements[1].parameters, ['user-77', 'MATCHED']);
+  statements.forEach(assertPlaceholderCount);
+});
+
+test('all matchmaking LIMIT and OFFSET values are safely normalized and embedded', async () => {
+  const statements = [];
+  const execute = async (sql, parameters = []) => {
+    const statement = { sql, parameters };
+    statements.push(statement);
+    return sql.includes('COUNT(') ? [[{ total: 0 }]] : [[]];
+  };
+  const connection = { execute };
+  const repository = createMatchmakingRepository({ execute });
+
+  await repository.getMyMatchHistory(connection, 'user-1', {
+    page: 2,
+    pageSize: '20',
+    status: null
+  });
+  await repository.getOwnedRequestHistory(connection, 'user-1', {
+    page: 2.5,
+    pageSize: 2.5,
+    status: null
+  });
+  await repository.getActiveRequests(connection, {
+    userId: 'user-1',
+    courtId: null,
+    serviceDate: null,
+    slotId: null,
+    sport: null,
+    area: null,
+    mode: null,
+    skill: null,
+    startTime: null,
+    page: 1,
+    pageSize: -5
+  });
+  await repository.getDueRequestIds(connection, Number.NaN);
+  await repository.getDueRequestIdsForUser(connection, 'user-1', 'owner_user_id', undefined);
+  await repository.getDueRequestIdsForCourtDate(connection, 'court-1', '2026-12-20', '9999');
+  await repository.listAdminEvents({
+    eventType: null,
+    bookingId: null,
+    requestId: null,
+    page: undefined,
+    pageSize: undefined
+  });
+
+  const limitStatements = statements.filter((statement) => /LIMIT\s+\d+/.test(statement.sql));
+  assert.equal(limitStatements.length, 7);
+  assert.match(limitStatements[0].sql, /LIMIT 20 OFFSET 20$/);
+  assert.deepEqual(limitStatements[0].parameters, ['user-1']);
+  assert.match(limitStatements[1].sql, /LIMIT 2 OFFSET 3$/);
+  assert.deepEqual(limitStatements[1].parameters, ['user-1']);
+  assert.match(limitStatements[2].sql, /LIMIT 1 OFFSET 0$/);
+  assert.match(limitStatements[3].sql, /LIMIT 100$/);
+  assert.deepEqual(limitStatements[3].parameters, []);
+  assert.match(limitStatements[4].sql, /LIMIT 100$/);
+  assert.deepEqual(limitStatements[4].parameters, ['user-1']);
+  assert.match(limitStatements[5].sql, /LIMIT 500$/);
+  assert.deepEqual(limitStatements[5].parameters, ['court-1', '2026-12-20']);
+  assert.match(limitStatements[6].sql, /LIMIT 20 OFFSET 0$/);
+  assert.deepEqual(limitStatements[6].parameters, []);
+  assert.ok(limitStatements.every(({ sql }) => !/LIMIT\s+\?/i.test(sql)));
+  statements.forEach(assertPlaceholderCount);
 });

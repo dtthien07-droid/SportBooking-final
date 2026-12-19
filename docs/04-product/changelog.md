@@ -1,3 +1,10 @@
+# 2026-12-19 — Sửa LIMIT/OFFSET matchmaking cho TiDB
+
+- Chuẩn hóa và nhúng literal số nguyên an toàn cho cả 7 LIMIT/OFFSET trong matchmaking repository; bỏ limit/offset khỏi bind parameters, giữ các bind còn lại.
+- `GET /courts/:id/time-slots` chuyển trạng thái request quá hạn trước khi đọc slots; đường chuyển trạng thái gọi `getDueRequestIdsForCourtDate`, vốn dùng `LIMIT ?`. Đã sửa cùng ba truy vấn ID hết hạn.
+- Rà `backend/src`: không thấy bind `undefined` chắc chắn nào khác; các điểm LIMIT còn lại dùng số đã kiểm tra hoặc bộ lọc đã chuẩn hóa. Không tìm thấy lỗi boolean/Date đủ chắc chắn để sửa.
+- Backend tests: 255/255 PASS; frontend tests: 400/400 PASS. Không chạy migration; không commit/push.
+
 # 2026-12-18 — Gợi ý mềm tên miền email
 
 - Thêm gợi ý mềm màu cam cho đăng ký và quên mật khẩu khi tên miền qua tất cả lớp kiểm tra nhưng nhãn đầu ngắn gần đúng hoặc đảo/subsequence với Gmail, Yahoo, Outlook, Hotmail hoặc iCloud.

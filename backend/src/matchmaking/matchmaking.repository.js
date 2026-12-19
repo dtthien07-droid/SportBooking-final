@@ -2,6 +2,12 @@
 
 const { createMatchRequestSchema } = require('./match-request-schema');
 
+function toSafeInt(value, { min = 0, max = 1000, fallback = 0 } = {}) {
+  const n = Number.parseInt(value, 10);
+  if (!Number.isSafeInteger(n)) return fallback;
+  return Math.min(Math.max(n, min), max);
+}
+
 function createMatchmakingRepository(pool, {
   matchRequestSchema = createMatchRequestSchema(pool)
 } = {}) {
@@ -442,6 +448,12 @@ function createMatchmakingRepository(pool, {
 
     async getMyMatchHistory(connection, userId, { page, pageSize, status }) {
       const offset = (page - 1) * pageSize;
+      const safeLimit = toSafeInt(pageSize, { min: 1, max: 50, fallback: 10 });
+      const safeOffset = toSafeInt(offset, {
+        min: 0,
+        max: Number.MAX_SAFE_INTEGER,
+        fallback: 0
+      });
       const statusSql = status ? 'AND mr.status = ?' : '';
       const values = status ? [userId, status] : [userId];
       const [countRows] = await connection.execute(
@@ -487,8 +499,8 @@ function createMatchmakingRepository(pool, {
                   c.sport_type, f.id, f.name, f.address, f.district,
                   owner.full_name, owner.avatar_url
          ORDER BY mr.created_at DESC, mr.id DESC
-         LIMIT ? OFFSET ?`,
-        [...values, pageSize, offset]
+         LIMIT ${safeLimit} OFFSET ${safeOffset}`,
+        values
       );
       return { rows, total: Number(countRows[0].total) };
     },
@@ -530,6 +542,12 @@ function createMatchmakingRepository(pool, {
 
     async getOwnedRequestHistory(connection, userId, { page, pageSize, status }) {
       const offset = (page - 1) * pageSize;
+      const safeLimit = toSafeInt(pageSize, { min: 1, max: 50, fallback: 10 });
+      const safeOffset = toSafeInt(offset, {
+        min: 0,
+        max: Number.MAX_SAFE_INTEGER,
+        fallback: 0
+      });
       let statusSql = '';
       let statusValues = [];
       if (status === 'SEARCHING') {
@@ -571,8 +589,8 @@ function createMatchmakingRepository(pool, {
                   mr.created_at, mr.updated_at, matched.full_name, matched.avatar_url,
                   c.id, c.name, c.sport_type, f.id, f.name, f.address, f.district
          ORDER BY mr.created_at DESC, mr.id DESC
-         LIMIT ? OFFSET ?`,
-        [userId, ...statusValues, pageSize, offset]
+         LIMIT ${safeLimit} OFFSET ${safeOffset}`,
+        [userId, ...statusValues]
       );
       return { rows, total: Number(countRows[0].total) };
     },
@@ -591,6 +609,12 @@ function createMatchmakingRepository(pool, {
       pageSize
     }) {
       const offset = (page - 1) * pageSize;
+      const safeLimit = toSafeInt(pageSize, { min: 1, max: 50, fallback: 50 });
+      const safeOffset = toSafeInt(offset, {
+        min: 0,
+        max: Number.MAX_SAFE_INTEGER,
+        fallback: 0
+      });
       const parameters = [
         courtId,
         courtId,
@@ -705,13 +729,11 @@ function createMatchmakingRepository(pool, {
                   owner.full_name, owner.avatar_url,
                   mr.created_at
          ORDER BY MIN(ts.service_date) ASC, MIN(ts.starts_at) ASC, mr.id DESC
-         LIMIT ? OFFSET ?`,
+         LIMIT ${safeLimit} OFFSET ${safeOffset}`,
         [
           userId,
           userId,
-          ...parameters,
-          pageSize,
-          offset
+          ...parameters
         ]
       );
       return { rows, total: Number(countRows[0].total) };
@@ -805,14 +827,14 @@ function createMatchmakingRepository(pool, {
     },
 
     async getDueRequestIds(connection, limit) {
+      const safeLimit = toSafeInt(limit, { min: 1, max: 500, fallback: 100 });
       const [rows] = await connection.execute(
         `SELECT id
          FROM match_requests
          WHERE (status = 'SEARCHING' AND cycle_expires_at <= UTC_TIMESTAMP(3))
             OR (status = 'WAITING_RELAX' AND relax_decision_expires_at <= UTC_TIMESTAMP(3))
          ORDER BY cycle_expires_at ASC, id ASC
-         LIMIT ?`,
-        [limit]
+         LIMIT ${safeLimit}`
       );
       return rows.map((row) => String(row.id));
     },
@@ -821,6 +843,7 @@ function createMatchmakingRepository(pool, {
       if (!['owner_user_id', 'matched_user_id'].includes(relation)) {
         throw new TypeError('Invalid matchmaking user relation.');
       }
+      const safeLimit = toSafeInt(limit, { min: 1, max: 500, fallback: 100 });
       const [rows] = await connection.execute(
         `SELECT id
          FROM match_requests
@@ -829,13 +852,14 @@ function createMatchmakingRepository(pool, {
              OR (status = 'WAITING_RELAX'
                AND relax_decision_expires_at <= UTC_TIMESTAMP(3)))
          ORDER BY cycle_expires_at ASC, id ASC
-         LIMIT ?`,
-        [userId, limit]
+         LIMIT ${safeLimit}`,
+        [userId]
       );
       return rows.map((row) => String(row.id));
     },
 
     async getDueRequestIdsForCourtDate(connection, courtId, serviceDate, limit) {
+      const safeLimit = toSafeInt(limit, { min: 1, max: 500, fallback: 100 });
       const [rows] = await connection.execute(
         `SELECT DISTINCT mr.id
          FROM match_requests AS mr
@@ -847,8 +871,8 @@ function createMatchmakingRepository(pool, {
              OR (mr.status = 'WAITING_RELAX'
                  AND mr.relax_decision_expires_at <= UTC_TIMESTAMP(3)))
          ORDER BY mr.id ASC
-         LIMIT ?`,
-        [courtId, serviceDate, limit]
+         LIMIT ${safeLimit}`,
+        [courtId, serviceDate]
       );
       return rows.map((row) => String(row.id));
     },
@@ -920,6 +944,12 @@ function createMatchmakingRepository(pool, {
     },
 
     async listAdminEvents({ eventType, bookingId, requestId, page, pageSize }) {
+      const safeLimit = toSafeInt(pageSize, { min: 1, max: 100, fallback: 20 });
+      const safeOffset = toSafeInt((page - 1) * pageSize, {
+        min: 0,
+        max: Number.MAX_SAFE_INTEGER,
+        fallback: 0
+      });
       const conditions = [];
       const values = [];
       if (eventType) {
@@ -939,14 +969,13 @@ function createMatchmakingRepository(pool, {
         `SELECT COUNT(*) AS total FROM match_request_events ${where}`,
         values
       );
-      const offset = (page - 1) * pageSize;
       const [rows] = await pool.execute(
         `SELECT id, booking_id, match_request_id, actor_user_id, event_type,
                 from_status, to_status, error_code, request_id, created_at
          FROM match_request_events ${where}
          ORDER BY created_at DESC, id DESC
-         LIMIT ? OFFSET ?`,
-        [...values, pageSize, offset]
+         LIMIT ${safeLimit} OFFSET ${safeOffset}`,
+        values
       );
       return { rows, total: Number(countRows[0].total) };
     }
