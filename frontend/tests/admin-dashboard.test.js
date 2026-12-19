@@ -10,6 +10,7 @@ const dashboardPage = fs.readFileSync(path.join(frontendRoot, 'admin', 'dashboar
 const dashboardState = fs.readFileSync(path.join(frontendRoot, 'admin', 'dashboard-state.js'), 'utf8');
 const bookingsPage = fs.readFileSync(path.join(frontendRoot, 'admin', 'admin-page.js'), 'utf8');
 const adminShell = fs.readFileSync(path.join(frontendRoot, 'admin', 'admin-shell.js'), 'utf8');
+const adminStyles = fs.readFileSync(path.join(frontendRoot, 'admin', 'admin.css'), 'utf8');
 const dashboardHtml = fs.readFileSync(path.join(frontendRoot, 'quan-tri-tong-quan.html'), 'utf8');
 
 test('admin pages load Tailwind before applying the mockup theme configuration', () => {
@@ -38,6 +39,18 @@ test('dashboard uses the shared admin guard and API-backed mockup regions', () =
   assert.match(dashboardHtml, /id="mockupBookingRows"/);
   assert.match(dashboardHtml, /id="dashboardExport"[^>]*aria-label="Xuất báo cáo Excel"/);
   assert.doesNotMatch(dashboardHtml, /Theo dữ liệu API|data-admin-revenue-total/);
+});
+
+test('dashboard omits unsupported admin alerts and fills the remaining row', () => {
+  const rowStart = dashboardHtml.indexOf('<!-- ROW 2:');
+  const rowEnd = dashboardHtml.indexOf('<!-- ROW 3:', rowStart);
+  const row = dashboardHtml.slice(rowStart, rowEnd);
+
+  assert.ok(rowStart >= 0 && rowEnd > rowStart);
+  assert.doesNotMatch(row, /Thông báo quản trị|Yêu cầu xử lý|Cảnh báo sân bãi|chưa được hỗ trợ|Sắp có/);
+  assert.match(row, /class="grid grid-cols-1 gap-5"/);
+  assert.match(row, /Top sân theo lượt đặt trong kỳ/);
+  assert.doesNotMatch(adminStyles, /\.admin-main--mockup \.admin-mockup-soon/);
 });
 
 test('dashboard period tabs and Excel export share an aligned responsive action row', () => {
