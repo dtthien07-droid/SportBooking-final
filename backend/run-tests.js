@@ -44,9 +44,7 @@ const testPaths = process.argv.includes('--frontend')
     ]
     : process.argv.includes('--email-verification')
       ? [
-        path.join('tests', 'email-domain.test.js'),
-        path.join('tests', 'email-verification.test.js'),
-        path.join('tests', 'email-verification.integration.test.js')
+        path.join('tests', 'email-domain.test.js')
       ]
   : process.argv.includes('--reviews')
     ? [

@@ -75,7 +75,7 @@ function createPasswordResetRepository(pool) {
           await connection.rollback();
           return { status: 'USED' };
         }
-        if (token.account_status !== 'ACTIVE') {
+        if (!['ACTIVE', 'PENDING_VERIFICATION'].includes(token.account_status)) {
           await connection.rollback();
           return { status: 'INVALID' };
         }
@@ -85,7 +85,8 @@ function createPasswordResetRepository(pool) {
         }
         await connection.execute(
           `UPDATE users
-           SET password_hash = ?, failed_login_count = 0, login_locked_until = NULL,
+           SET password_hash = ?, account_status = 'ACTIVE',
+               failed_login_count = 0, login_locked_until = NULL,
                updated_at = UTC_TIMESTAMP(3)
            WHERE id = ?`,
           [passwordHash, token.user_id]

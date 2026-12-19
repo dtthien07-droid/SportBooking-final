@@ -92,7 +92,7 @@ function createAuthService({
   passwords = passwordHelper,
   now = () => Date.now(),
   emailDomainValidator = createEmailDomainValidator(),
-  accountStatus = 'PENDING_VERIFICATION'
+  accountStatus = 'ACTIVE'
 }) {
   if (!userRepository
       || typeof userRepository.findByEmail !== 'function'
@@ -176,14 +176,6 @@ function createAuthService({
     if (existingUser && existingUser.account_status === 'ACTIVE') {
       throw createAuthError(409, 'ACCOUNT_CONFLICT', 'Email or phone number is already registered.');
     }
-    if (existingUser && existingUser.account_status === 'PENDING_VERIFICATION') {
-      const createdAt = existingUser.created_at instanceof Date
-        ? existingUser.created_at.getTime()
-        : Date.parse(existingUser.created_at);
-      if (!Number.isFinite(createdAt) || now() - createdAt < 24 * 60 * 60 * 1000) {
-        throw createAuthError(409, 'ACCOUNT_CONFLICT', 'Email or phone number is already registered.');
-      }
-    }
     if (await userRepository.findByPhone(phone)) {
       throw createAuthError(409, 'ACCOUNT_CONFLICT', 'Email or phone number is already registered.');
     }
@@ -191,32 +183,17 @@ function createAuthService({
     const passwordHash = await passwords.hashPassword(password);
     let id;
     try {
-      if (existingUser?.account_status === 'PENDING_VERIFICATION'
-          && typeof userRepository.updatePendingUser === 'function') {
-        await userRepository.updatePendingUser(existingUser.id, {
-          fullName,
-          email,
-          passwordHash,
-          phone,
-          gender,
-          skillLevel,
-          favoriteSport,
-          termsAcceptedAt: new Date(now())
-        });
-        id = existingUser.id;
-      } else {
-        id = await userRepository.createUser({
-          fullName,
-          email,
-          passwordHash,
-          phone,
-          gender,
-          skillLevel,
-          favoriteSport,
-          accountStatus,
-          termsAcceptedAt: new Date(now())
-        });
-      }
+      id = await userRepository.createUser({
+        fullName,
+        email,
+        passwordHash,
+        phone,
+        gender,
+        skillLevel,
+        favoriteSport,
+        accountStatus,
+        termsAcceptedAt: new Date(now())
+      });
     } catch (error) {
       if (isDuplicateEntry(error)) {
         throw createAuthError(409, 'ACCOUNT_CONFLICT', 'Email or phone number is already registered.');
@@ -257,14 +234,6 @@ function createAuthService({
         'Tài khoản của bạn đã bị khóa. Vui lòng liên hệ quản trị viên để được hỗ trợ.'
       );
     }
-    if (user.account_status === 'PENDING_VERIFICATION') {
-      throw createAuthError(
-        403,
-        'EMAIL_NOT_VERIFIED',
-        'Tài khoản chưa được xác minh email. Vui lòng kiểm tra hộp thư.'
-      );
-    }
-
     if (user.login_locked_until !== null && user.login_locked_until !== undefined) {
       const lockedUntil = toEpochMilliseconds(user.login_locked_until);
       if (lockedUntil > now()) {

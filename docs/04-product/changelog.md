@@ -621,3 +621,10 @@
 - Email hợp lệ dùng phản hồi chung `200` mới: “Nếu email này đã đăng ký trên hệ thống, ...”; email đã đăng ký nhưng chưa ACTIVE không nhận mail.
 - Test bổ sung email sai định dạng, tên miền typo và email hợp lệ chưa đăng ký cùng phản hồi với tài khoản đã ACTIVE.
 - Test toàn bộ: password reset focused 16/16, frontend 398/398, backend tổng 250/250; `git diff --check` sạch. Không commit/push.
+# 2026-12-19 — Bỏ xác minh email khi đăng ký
+
+- Tài khoản mới tạo trực tiếp `ACTIVE`; đăng ký không tạo token hoặc gửi mail xác minh; frontend chuyển thẳng đến trang đăng nhập.
+- Xóa route resend/verify/change-pending-email, service/repository xác minh và trang frontend `xac-minh-email.html`; không xóa bảng/cột token xác minh cũ.
+- Bỏ chặn đăng nhập và reset mail cho tài khoản `PENDING_VERIFICATION`; tài khoản PENDING cũ hoạt động bình thường.
+- Quên mật khẩu tiếp tục dùng Gmail fetch-only và dùng `APP_BASE_URL` duy nhất cho link đặt lại. Nếu biến rỗng/không hợp lệ, log cấu hình rõ ràng và không tạo link hỏng. Lỗi gửi mail được log, phản hồi người dùng vẫn trung tính.
+- Câu SQL chuyển PENDING sang ACTIVE được cung cấp cho thao tác thủ công TiDB; không tự chạy.

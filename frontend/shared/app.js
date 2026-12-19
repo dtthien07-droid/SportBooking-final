@@ -335,8 +335,6 @@
       showNotice('Không thể đăng nhập bằng thông tin này. Hãy kiểm tra email và mật khẩu.');
     } else if (error.status === 403 && error.code === 'ACCOUNT_LOCKED') {
       showNotice('Tài khoản của bạn đã bị khóa. Vui lòng liên hệ quản trị viên để được hỗ trợ.');
-    } else if (error.status === 403 && error.code === 'EMAIL_NOT_VERIFIED') {
-      showNotice('Tài khoản chưa được xác minh email. Vui lòng kiểm tra hộp thư hoặc gửi lại email xác minh.');
     } else if (error.status === 403) {
       showNotice('Không thể đăng nhập bằng tài khoản này. Vui lòng liên hệ quản trị viên để được hỗ trợ.');
     } else if (error.status === 423) {
@@ -432,9 +430,7 @@
     } else if (params.get('accessDenied') === '1') {
       showNotice('Bạn không có quyền truy cập');
     } else if (params.get('registered') === '1') {
-      showNotice(params.get('verify') === '1'
-        ? 'Tài khoản đã được tạo. Vui lòng kiểm tra email để xác minh trước khi đăng nhập.'
-        : 'Tài khoản đã được tạo. Đăng nhập để tiếp tục.', 'success');
+      showNotice('Tài khoản đã được tạo. Đăng nhập để tiếp tục.', 'success');
     } else if (params.get('loggedOut') === '1') {
       showNotice('Bạn đã đăng xuất thành công.', 'success');
     }
@@ -514,7 +510,7 @@
       const button = form.querySelector('[data-submit]');
       setLoading(button, true);
       try {
-        const registration = await request(API.register, {
+        await request(API.register, {
           method: 'POST',
           body: JSON.stringify({
             fullName: values.fullName.trim(),
@@ -529,8 +525,7 @@
           })
         });
         registrationDraft?.clear();
-        const masked = maskEmail(registration?.user?.email);
-        window.location.assign(`/xac-minh-email.html?pending=1&email=${encodeURIComponent(masked)}`);
+        window.location.assign('/dang-nhap.html?registered=1');
       } catch (error) {
         setRegisterErrors(form, error);
         setLoading(button, false);

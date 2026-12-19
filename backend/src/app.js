@@ -46,8 +46,6 @@ const createUserRepository = require('./auth/repositories/user.repository');
 const createPasswordResetRepository = require('./auth/password-reset.repository');
 const { createPasswordResetService } = require('./auth/password-reset.service');
 const { createGmailMailer } = require('./auth/gmail.mailer');
-const createEmailVerificationRepository = require('./auth/email-verification.repository');
-const { createEmailVerificationService } = require('./auth/email-verification.service');
 const { createEmailDomainValidator } = require('./auth/email-domain.validator');
 const healthRouter = require('./routes/health.routes');
 const { logDatabaseError } = require('./config/database-error-logger');
@@ -106,9 +104,7 @@ function createApp({
   const authService = createAuthService({
     userRepository,
     emailDomainValidator: sharedEmailDomainValidator,
-    accountStatus: (env.APP_ENV || process.env.APP_ENV) === 'test'
-      ? 'ACTIVE'
-      : 'PENDING_VERIFICATION'
+    accountStatus: 'ACTIVE'
   });
   const imageStorage = createFacilityImageStorage({ env });
   const profileService = createProfileService({
@@ -147,14 +143,6 @@ function createApp({
   const sessionService = createSessionService({ sessionRepository });
   const passwordResetRepository = createPasswordResetRepository(pool);
   const gmailMailer = createGmailMailer({ env, logger });
-  const emailVerificationRepository = createEmailVerificationRepository(pool);
-  const emailVerificationService = createEmailVerificationService({
-    repository: emailVerificationRepository,
-    mailer: gmailMailer,
-    env,
-    logger,
-    emailDomainValidator: sharedEmailDomainValidator
-  });
   const passwordResetService = createPasswordResetService({
     repository: passwordResetRepository,
     mailer: gmailMailer,
@@ -186,9 +174,6 @@ function createApp({
     sessionRepository,
     requireAuth,
     passwordResetService,
-    emailVerificationService,
-    userRepository,
-    emailDomainValidator: sharedEmailDomainValidator,
     cookieName,
     matchmakingEnabled
   }));
@@ -304,7 +289,6 @@ function createApp({
   });
 
   app.locals.bookingsService = bookingsService;
-  app.locals.userRepository = userRepository;
   app.locals.matchmakingService = matchmakingService;
   app.locals.matchmakingEnabled = matchmakingEnabled;
   if (env.APP_ENV === 'development') {

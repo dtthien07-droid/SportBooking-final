@@ -118,7 +118,7 @@ function createPasswordResetService({
       }
       if (!user) {
         logger.info('[Password Reset] branch=no-user');
-      } else if (user.account_status !== 'ACTIVE') {
+      } else if (!['ACTIVE', 'PENDING_VERIFICATION'].includes(user.account_status)) {
         logger.warn(`[Password Reset] branch=invalid-account-status status=${user.account_status}`);
       } else {
         const rawToken = crypto.randomBytes(32).toString('base64url');
@@ -133,7 +133,7 @@ function createPasswordResetService({
         }
         const link = buildResetLink(env.APP_BASE_URL, rawToken);
         if (!link) {
-          logger.error('[Password Reset] branch=invalid-app-base-url');
+          logger.error('[Password Reset] APP_BASE_URL is missing or invalid; reset mail not sent.');
         } else {
 
           if (String(env.RESET_PASSWORD_MODE || '').toLowerCase() === 'demo') {

@@ -56,7 +56,7 @@ function createMemoryPool() {
           skill_level: skillLevel,
           favorite_sport: favoriteSport,
           role: 'USER',
-          account_status: accountStatus || 'PENDING_VERIFICATION',
+          account_status: accountStatus || 'ACTIVE',
           failed_login_count: 0,
           login_locked_until: null,
           terms_accepted_at: termsAcceptedAt

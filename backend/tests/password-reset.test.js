@@ -246,14 +246,14 @@ test('locked accounts do not receive mail', async () => {
   assert.equal(sent, false);
 });
 
-test('pending verification accounts do not receive password reset mail', async () => {
+test('pending verification accounts receive password reset mail normally', async () => {
   let sent = false;
   const service = createPasswordResetService({
     repository: {
       async findUserByEmail() {
         return { id: 2, email: 'pending@example.test', account_status: 'PENDING_VERIFICATION' };
       },
-      async createToken() { throw new Error('must not create'); }
+      async createToken() { return 1; }
     },
     mailer: { async sendMail() { sent = true; } },
     env: { RESET_PASSWORD_MODE: 'email', APP_BASE_URL: 'https://example.test' },
@@ -261,7 +261,49 @@ test('pending verification accounts do not receive password reset mail', async (
   });
   const result = await service.requestReset({ email: 'pending@example.test', ip: '10.0.0.2' });
   assert.equal(result.message, GENERIC_REQUEST_MESSAGE);
-  assert.equal(sent, false);
+  assert.equal(sent, true);
+});
+
+test('invalid APP_BASE_URL and mail send failure stay neutral and are logged', async () => {
+  const invalidUrlLogs = [];
+  const invalidUrlService = createPasswordResetService({
+    repository: {
+      async findUserByEmail() {
+        return { id: 3, email: 'pending@example.test', account_status: 'PENDING_VERIFICATION' };
+      },
+      async createToken() { return 1; }
+    },
+    mailer: { async sendMail() { assert.fail('invalid base URL must not send mail'); } },
+    logger: { info() {}, warn() {}, error(message) { invalidUrlLogs.push(message); } },
+    env: { RESET_PASSWORD_MODE: 'email', APP_BASE_URL: '' },
+    sleep: async () => {}
+  });
+  const invalidUrlResult = await invalidUrlService.requestReset({
+    email: 'pending@example.test',
+    ip: '10.0.0.3'
+  });
+  assert.equal(invalidUrlResult.message, GENERIC_REQUEST_MESSAGE);
+  assert.ok(invalidUrlLogs.some((message) => message.includes('APP_BASE_URL')));
+
+  const sendErrorLogs = [];
+  const sendErrorService = createPasswordResetService({
+    repository: {
+      async findUserByEmail() {
+        return { id: 4, email: 'active@example.test', account_status: 'ACTIVE' };
+      },
+      async createToken() { return 1; }
+    },
+    mailer: { async sendMail() { throw new Error('smtp-test-error'); } },
+    logger: { info() {}, warn() {}, error(message) { sendErrorLogs.push(message); } },
+    env: { RESET_PASSWORD_MODE: 'email', APP_BASE_URL: 'https://example.test' },
+    sleep: async () => {}
+  });
+  const sendErrorResult = await sendErrorService.requestReset({
+    email: 'active@example.test',
+    ip: '10.0.0.4'
+  });
+  assert.equal(sendErrorResult.message, GENERIC_REQUEST_MESSAGE);
+  assert.ok(sendErrorLogs.some((message) => message.includes('send-mail-error')));
 });
 
 test('demo mode is blocked in production', async () => {

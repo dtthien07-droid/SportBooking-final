@@ -102,6 +102,23 @@ test('bcrypt helper hashes and verifies using the configured default rounds', as
   assert.equal(await comparePassword(randomPassword(), hash), false);
 });
 
+test('legacy pending verification accounts can log in normally', async () => {
+  const password = randomPassword();
+  const repository = makeRepository(makeUser({
+    account_status: 'PENDING_VERIFICATION'
+  }));
+  const service = createAuthService({
+    userRepository: repository,
+    passwords: fakePasswords(password)
+  });
+  const user = await service.login({
+    email: 'user@example.test',
+    password
+  });
+  assert.equal(user.email, 'user@example.test');
+  assert.equal(user.role, 'USER');
+});
+
 test('registration stores a bcrypt hash and returns only a public user', async () => {
   const password = randomPassword();
   const repository = makeRepository(null);
@@ -136,6 +153,7 @@ test('registration stores a bcrypt hash and returns only a public user', async (
   assert.equal(repository.state.created[0].gender, 'FEMALE');
   assert.equal(repository.state.created[0].skillLevel, 'GOOD');
   assert.equal(repository.state.created[0].favoriteSport, 'soccer');
+  assert.equal(repository.state.created[0].accountStatus, 'ACTIVE');
 });
 
 test('registration rejects a DNS-confirmed nonexistent email domain', async () => {
