@@ -1,3 +1,10 @@
+# 2026-12-20 — Bỏ bảng token xác minh email
+
+- Tìm kiếm toàn repository không còn thấy code runtime backend/frontend đọc hoặc ghi `email_verification_tokens`; giữ nguyên migration 019 và ghi chú lịch sử.
+- Thêm migration 020 idempotent `DROP TABLE IF EXISTS email_verification_tokens`; migration không tự chạy khi ứng dụng khởi động và chưa được áp dụng lên database.
+- Thêm script chỉ đọc `infra/database/check-schema.js`, in tên database, từng bảng và số cột để người dùng đối chiếu local với TiDB.
+- Không có test nào đếm tổng số bảng hoặc migration cần cập nhật. Không tự kết nối hoặc thay đổi database.
+
 # 2026-12-19 — Sửa LIMIT/OFFSET matchmaking cho TiDB
 
 - Chuẩn hóa và nhúng literal số nguyên an toàn cho cả 7 LIMIT/OFFSET trong matchmaking repository; bỏ limit/offset khỏi bind parameters, giữ các bind còn lại.
